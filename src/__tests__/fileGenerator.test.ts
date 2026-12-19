@@ -3,14 +3,16 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
 import {
   generateMockExcel,
   generateMockPdf,
   generateMockWord,
   setCachedSarabunFont,
   validateFileConfig,
+  wrapTextLines,
 } from '../utils/fileGenerator';
+import { splitGraphemes } from '../utils/textLength';
 import { validateThaiId } from '../utils/thaiId';
 
 const fontPath = path.resolve(process.cwd(), 'public/fonts/Sarabun-Regular.ttf');
@@ -136,5 +138,74 @@ describe('Document Generators (PDF / Excel / Word)', () => {
     expect(docXml).toBeTruthy();
     const pageBreaks = (docXml?.match(/w:type="page"/g) ?? []).length;
     expect(pageBreaks).toBe(3); // 4 pages => 3 explicit page breaks
+  });
+
+  it('maps all Sarabun GSUB glyph widths (zero-width Thai combining marks) in PDF /W table', async () => {
+    const res = await generateMockPdf(
+      {
+        fileType: 'pdf',
+        language: 'th',
+        fileName: 'thai-widths',
+        pages: 1,
+        pdfContentMode: 'paragraphs',
+        sheets: 1,
+        rows: 10,
+        enableTargetSize: false,
+        targetSizeValue: '1',
+        targetSizeUnit: 'MB',
+      },
+      null
+    );
+
+    const loaded = await PDFDocument.load(await res.blob.arrayBuffer());
+    let cidFontDict: PDFDict | null = null;
+    for (const [, obj] of loaded.context.enumerateIndirectObjects()) {
+      if (obj instanceof PDFDict) {
+        const subtype = obj.get(PDFName.of('Subtype'));
+        if (subtype instanceof PDFName && subtype.decodeText() === 'CIDFontType2') {
+          cidFontDict = obj;
+          break;
+        }
+      }
+    }
+
+    expect(cidFontDict).not.toBeNull();
+    const widthsObj = cidFontDict!.lookup(PDFName.of('W'));
+    expect(widthsObj).toBeInstanceOf(PDFArray);
+    const wArray = widthsObj as PDFArray;
+    const startGlyph = wArray.lookup(0);
+    const widthList = wArray.lookup(1);
+    expect(startGlyph).toBeInstanceOf(PDFNumber);
+    expect((startGlyph as PDFNumber).asNumber()).toBe(0);
+    expect(widthList).toBeInstanceOf(PDFArray);
+    const listArr = widthList as PDFArray;
+    expect(listArr.size()).toBe(777);
+
+    // GSUB raised/narrow Thai combining marks & split Sara Am ligatures must have width 0
+    for (const glyphId of [736, 739, 750, 761, 762]) {
+      const entry = listArr.lookup(glyphId);
+      expect(entry).toBeInstanceOf(PDFNumber);
+      expect((entry as PDFNumber).asNumber()).toBe(0);
+    }
+  });
+
+  it('wraps Thai and Mixed lines cleanly on word boundaries without detaching combining marks', () => {
+    const mockFont = {
+      widthOfTextAtSize: (t: string, s: number) => splitGraphemes(t).length * s * 0.55,
+    };
+    const thaiSample =
+      'ทั้งหมด เป็น ซ้ำ ต่ำ ที่อยู่ เพื่อลดความเสี่ยงของข้อบกพร่องในระบบจริงและตรวจสอบความถูกต้องของเอกสาร';
+    const mixedSample =
+      'Uploading documents with exact byte sizes helps teams verify server validation. ชุดข้อมูลที่สอดคล้องกันทั้งชื่อ อีเมล และที่อยู่ช่วยให้การสาธิตระบบดูเป็นธรรมชาติยิ่งขึ้น.';
+
+    for (const sample of [thaiSample, mixedSample]) {
+      const lines = wrapTextLines(sample, mockFont, 11, 180);
+      expect(lines.length).toBeGreaterThan(1);
+      for (const line of lines) {
+        expect(line).toBe(line.trim());
+        expect(line).not.toMatch(/^[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/);
+      }
+      expect(lines.join('').replace(/\s+/g, '')).toBe(sample.replace(/\s+/g, ''));
+    }
   });
 });

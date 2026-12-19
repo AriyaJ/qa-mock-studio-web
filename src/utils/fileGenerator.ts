@@ -10,11 +10,13 @@ import {
   MIN_ROWS,
   MIN_SHEETS,
 } from '../constants';
+import { THAI_SENTENCES } from '../data/thaiData';
+import { ENGLISH_SENTENCES } from '../data/englishData';
 import { FileGeneratorConfig, GeneratedRecord } from '../types';
 import { padPdfToExactSize, padZipOpenXmlToExactSize, validateTargetSize } from './bytePadding';
 import { generateRecords } from './dataGenerator';
-import { createRng } from './prng';
-import { generateTextWithLength } from './textLength';
+import { createRng, pickRandom } from './prng';
+import { splitGraphemes } from './textLength';
 
 let cachedSarabunFont: ArrayBuffer | null = null;
 
@@ -76,23 +78,126 @@ function sanitizeBaseName(name: string, fallback: string): string {
   return cleaned || fallback;
 }
 
-function wrapTextLines(
+interface FontkitGlyphLike {
+  id: number;
+  advanceWidth: number;
+  codePoints?: number[];
+}
+
+interface CustomFontEmbedderLike {
+  font: {
+    numGlyphs: number;
+    getGlyph: (id: number) => FontkitGlyphLike;
+    layout: (text: string, features?: unknown) => { glyphs: FontkitGlyphLike[] };
+  };
+  scale: number;
+  fontFeatures?: unknown;
+  glyphCache: {
+    access: () => FontkitGlyphLike[];
+    invalidate: () => void;
+  };
+  encodeText: (text: string) => unknown;
+  computeWidths: () => unknown[];
+}
+
+/**
+ * Patches pdf-lib's CustomFontEmbedder so Thai OpenType GSUB glyphs (raised/narrow
+ * combining marks and split Sara Am ligatures missing from font.characterSet) get
+ * their true advance widths (typically 0) in the PDF /W array instead of defaulting
+ * to /DW 1000, and are included in the ToUnicode CMap for clean text extraction.
+ */
+function patchFontEmbedderForThaiGsub(pdfFont: unknown): void {
+  const embedder = (pdfFont as { embedder?: CustomFontEmbedderLike } | null)?.embedder;
+  if (!embedder?.font || typeof embedder.font.getGlyph !== 'function') {
+    return;
+  }
+
+  const shapedGlyphs = new Map<number, FontkitGlyphLike>();
+  const origEncodeText = embedder.encodeText.bind(embedder);
+  const origGlyphCache = embedder.glyphCache;
+
+  embedder.encodeText = (text: string) => {
+    const shaped = embedder.font.layout(text, embedder.fontFeatures).glyphs;
+    for (const g of shaped) {
+      if (!shapedGlyphs.has(g.id) && Array.isArray(g.codePoints) && g.codePoints.length > 0) {
+        let codePoints = g.codePoints;
+        // Split Sara Am ligatures (e.g. [tone, 0x0E33]) map to [nikhahit, tone]
+        // because fontkit already emits the trailing 0x0E32 glyph separately.
+        if (codePoints.length === 2 && codePoints[1] === 0x0e33) {
+          codePoints = [0x0e4d, codePoints[0]];
+        }
+        shapedGlyphs.set(g.id, {
+          id: g.id,
+          advanceWidth: g.advanceWidth,
+          codePoints,
+        });
+      }
+    }
+    return origEncodeText(text);
+  };
+
+  embedder.computeWidths = () => {
+    const total = embedder.font.numGlyphs;
+    const allWidths: number[] = new Array(total);
+    for (let id = 0; id < total; id++) {
+      const g = embedder.font.getGlyph(id);
+      allWidths[id] = g.advanceWidth * embedder.scale;
+    }
+    return [0, allWidths];
+  };
+
+  embedder.glyphCache = {
+    access: () => {
+      const byId = new Map<number, FontkitGlyphLike>();
+      for (const g of origGlyphCache.access()) {
+        byId.set(g.id, g);
+      }
+      for (const [id, g] of shapedGlyphs.entries()) {
+        byId.set(id, g);
+      }
+      return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+    },
+    invalidate: () => {
+      origGlyphCache.invalidate();
+    },
+  };
+}
+
+const pdfWordSegmenter =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter('th', { granularity: 'word' })
+    : null;
+
+export function wrapTextLines(
   text: string,
   font: { widthOfTextAtSize: (t: string, size: number) => number },
   fontSize: number,
   maxWidth: number
 ): string[] {
+  const rawTokens = pdfWordSegmenter
+    ? Array.from(pdfWordSegmenter.segment(text), (s) => s.segment)
+    : text.split(/( +)/);
+
+  const tokens: string[] = [];
+  for (const tok of rawTokens) {
+    if (!tok) continue;
+    if (/^[.,;:!?)\]}'"»”’]+$/.test(tok) && tokens.length > 0 && !/^\s+$/.test(tokens[tokens.length - 1])) {
+      tokens[tokens.length - 1] += tok;
+    } else {
+      tokens.push(tok);
+    }
+  }
+
   const lines: string[] = [];
-  const words = text.split(' ');
   let current = '';
 
-  const pushWrappedLongWord = (word: string) => {
+  const pushWrappedLongToken = (token: string) => {
     let chunk = '';
-    for (const ch of Array.from(word)) {
-      const next = chunk + ch;
+    for (const cluster of splitGraphemes(token)) {
+      const next = chunk + cluster;
       if (chunk && font.widthOfTextAtSize(next, fontSize) > maxWidth) {
-        lines.push(chunk);
-        chunk = ch;
+        lines.push(chunk.trimEnd());
+        chunk = cluster;
       } else {
         chunk = next;
       }
@@ -100,21 +205,56 @@ function wrapTextLines(
     current = chunk;
   };
 
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
+  for (const token of tokens) {
+    const isWhitespace = /^\s+$/.test(token);
+    if (!current && isWhitespace) continue;
+
+    const candidate = current + token;
     if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
       current = candidate;
     } else {
-      if (current) lines.push(current);
-      if (font.widthOfTextAtSize(word, fontSize) > maxWidth) {
-        pushWrappedLongWord(word);
+      if (current.trimEnd()) {
+        lines.push(current.trimEnd());
+      }
+      current = '';
+      if (isWhitespace) continue;
+
+      if (font.widthOfTextAtSize(token, fontSize) > maxWidth) {
+        pushWrappedLongToken(token);
       } else {
-        current = word;
+        current = token;
       }
     }
   }
-  if (current) lines.push(current);
+  if (current.trimEnd()) {
+    lines.push(current.trimEnd());
+  }
   return lines;
+}
+
+function generateNaturalParagraph(
+  language: FileGeneratorConfig['language'],
+  sentenceCount: number,
+  rng: () => number
+): string {
+  const picked: string[] = [];
+  const startThai = rng() < 0.5;
+  let lastSentence = '';
+
+  for (let i = 0; i < sentenceCount; i++) {
+    const useThai =
+      language === 'th' ? true : language === 'en' ? false : (i % 2 === 0 ? startThai : !startThai);
+    const pool = useThai ? THAI_SENTENCES : ENGLISH_SENTENCES;
+    let sentence = pickRandom(rng, pool);
+    if (pool.length > 1) {
+      for (let attempt = 0; attempt < 5 && sentence === lastSentence; attempt++) {
+        sentence = pickRandom(rng, pool);
+      }
+    }
+    lastSentence = sentence;
+    picked.push(sentence);
+  }
+  return picked.join(' ');
 }
 
 function buildSampleRecords(
@@ -129,9 +269,9 @@ function buildSampleRecords(
       includePrefix: true,
       formatPhoneWithHyphen: false,
       formatIdWithHyphen: false,
-      paragraphLengthMode: 'exact',
+      paragraphLengthMode: 'range',
       paragraphExactLength: 140,
-      paragraphMinLength: 100,
+      paragraphMinLength: 110,
       paragraphMaxLength: 160,
     },
     createRng(seed)
@@ -154,6 +294,7 @@ export async function generateMockPdf(
   const pdfDoc = await PDFDocument.create();
   pdfDoc.registerFontkit(fontkit);
   const sarabunFont = await pdfDoc.embedFont(fontBytes, { subset: false });
+  patchFontEmbedderForThaiGsub(sarabunFont);
 
   const rng = createRng(`pdf-${config.language}-${config.pages}`);
   const sampleRecords = buildSampleRecords(
@@ -254,14 +395,7 @@ export async function generateMockPdf(
       y -= 12;
 
       for (let para = 0; para < 3 && y > 100; para++) {
-        const text = generateTextWithLength({
-          language: config.language,
-          lengthMode: 'exact',
-          exactLength: 260,
-          minLength: 200,
-          maxLength: 300,
-          rng,
-        });
+        const text = generateNaturalParagraph(config.language, 3, rng);
         for (const wrapped of wrapTextLines(text, sarabunFont, 11, maxWidth)) {
           if (y < 70) break;
           page.drawText(wrapped, {
@@ -441,14 +575,7 @@ export async function generateMockWord(
     );
 
     for (let k = 0; k < 2; k++) {
-      const bodyText = generateTextWithLength({
-        language: config.language,
-        lengthMode: 'exact',
-        exactLength: 220,
-        minLength: 180,
-        maxLength: 260,
-        rng,
-      });
+      const bodyText = generateNaturalParagraph(config.language, 3, rng);
       children.push(
         new Paragraph({
           text: bodyText,

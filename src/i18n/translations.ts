@@ -42,6 +42,11 @@ export interface AppStrings {
     bvaBelowMin: string;
     bvaAboveMax: string;
     bvaInRange: string;
+    bvaSectionHeading: string;
+    bvaSectionDesc: string;
+    bvaSectionBadge: (n: number) => string;
+    inRangeSectionHeading: string;
+    inRangeSectionDesc: string;
     paragraphHeading: string;
     lengthModeLabel: string;
     lengthExact: string;
@@ -189,6 +194,11 @@ export const TRANSLATIONS: Record<UiLang, AppStrings> = {
       bvaBelowMin: 'BVA: Min−1',
       bvaAboveMax: 'BVA: Max+1',
       bvaInRange: 'In Range',
+      bvaSectionHeading: 'Boundary Edge Cases (Min−1 / Max+1)',
+      bvaSectionDesc: 'Out-of-range values for negative & boundary validation — separated on the right.',
+      bvaSectionBadge: (n) => `${n} edge case${n === 1 ? '' : 's'}`,
+      inRangeSectionHeading: 'In-Range Records (Min – Max)',
+      inRangeSectionDesc: 'Valid records covering the configured Min–Max length range.',
       paragraphHeading: 'Paragraph Length Control',
       lengthModeLabel: 'Length Mode',
       lengthExact: 'Exact Length',
@@ -334,6 +344,11 @@ export const TRANSLATIONS: Record<UiLang, AppStrings> = {
       bvaBelowMin: 'ขอบเขต: Min−1',
       bvaAboveMax: 'ขอบเขต: Max+1',
       bvaInRange: 'ในขอบเขต',
+      bvaSectionHeading: 'เคสขอบเขตเกินช่วง (Min−1 / Max+1)',
+      bvaSectionDesc: 'ข้อมูลเกินช่วงสำหรับเทสต์ Negative / Boundary แยกไว้ทางขวาเพื่อหยิบใช้ทันที',
+      bvaSectionBadge: (n) => `${n} เคสขอบเขต`,
+      inRangeSectionHeading: 'ข้อมูลในขอบเขต (Min – Max)',
+      inRangeSectionDesc: 'ข้อมูลปกติที่ครอบคลุมช่วงความยาว Min–Max ที่กำหนด',
       paragraphHeading: 'กำหนดความยาวข้อความพารากราฟ',
       lengthModeLabel: 'โหมดความยาว',
       lengthExact: 'ระบุจำนวนเป๊ะ (Exact)',

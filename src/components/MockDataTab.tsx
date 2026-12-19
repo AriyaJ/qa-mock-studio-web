@@ -190,8 +190,98 @@ export const MockDataTab: React.FC<MockDataTabProps> = ({ uiLang }) => {
     setStatus(t.copiedFieldStatus(label));
   };
 
+  const edgeRecords = records.filter(
+    (r) => r.boundaryTag === 'below-min' || r.boundaryTag === 'above-max'
+  );
+  const inRangeRecords = records.filter(
+    (r) => r.boundaryTag !== 'below-min' && r.boundaryTag !== 'above-max'
+  );
+  const hasBvaEdges = edgeRecords.length > 0;
+
+  const renderRecordCard = (rec: GeneratedRecord, displayIndex: number) => (
+    <div
+      className="record-card"
+      key={`${rec.index}-${rec.thaiId}`}
+      data-testid={`data-record-card-${rec.index - 1}`}
+    >
+      <div className="record-card-top">
+        <div className="record-card-badges">
+          <span className="record-index">#{displayIndex}</span>
+          {rec.boundaryTag && (
+            <span
+              className={`bva-pill ${rec.boundaryTag === 'in-range' ? 'bva-ok' : 'bva-edge'}`}
+              data-testid="data-record-bva-badge"
+            >
+              {rec.boundaryTag === 'below-min'
+                ? t.bvaBelowMin
+                : rec.boundaryTag === 'above-max'
+                  ? t.bvaAboveMax
+                  : t.bvaInRange}
+            </span>
+          )}
+        </div>
+        <span className="lang-pill">{rec.language.toUpperCase()}</span>
+      </div>
+      <div className="record-grid">
+        <button type="button" className="record-field" onClick={() => copyField(t.fieldName, rec.fullName)}>
+          <div className="field-label-row">
+            <span className="field-label">{t.fieldName}</span>
+            <span className="char-badge" data-testid="data-record-name-length">
+              {countVisibleChars(rec.fullName)}
+            </span>
+          </div>
+          <span className="field-value" data-testid="data-record-name">{rec.fullName}</span>
+        </button>
+        <button type="button" className="record-field" onClick={() => copyField(t.fieldPhone, rec.phone)}>
+          <span className="field-label">{t.fieldPhone}</span>
+          <span className="field-value mono" data-testid="data-record-phone">{rec.phone}</span>
+        </button>
+        <button type="button" className="record-field" onClick={() => copyField(t.fieldThaiId, rec.thaiId)}>
+          <span className="field-label">{t.fieldThaiId}</span>
+          <span className="field-value mono" data-testid="data-record-thai-id">{rec.thaiId}</span>
+        </button>
+        <button type="button" className="record-field" onClick={() => copyField(t.fieldEmail, rec.email)}>
+          <div className="field-label-row">
+            <span className="field-label">{t.fieldEmail}</span>
+            <span className="char-badge" data-testid="data-record-email-length">
+              {rec.email.length}
+            </span>
+          </div>
+          <span className="field-value mono" data-testid="data-record-email">{rec.email}</span>
+        </button>
+        <button type="button" className="record-field" onClick={() => copyField(t.fieldBirthDate, rec.birthDate)}>
+          <span className="field-label">{t.fieldBirthDate}</span>
+          <span className="field-value mono" data-testid="data-record-birthdate">{rec.birthDate}</span>
+        </button>
+        <button type="button" className="record-field record-span-2" onClick={() => copyField(t.fieldAddress, rec.address)}>
+          <div className="field-label-row">
+            <span className="field-label">{t.fieldAddress}</span>
+            <span className="char-badge" data-testid="data-record-address-length">
+              {countVisibleChars(rec.address)}
+            </span>
+          </div>
+          <span className="field-value" data-testid="data-record-address">{rec.address}</span>
+        </button>
+        <button type="button" className="record-field record-span-2" onClick={() => copyField(t.fieldParagraph, rec.paragraph)}>
+          <div className="field-label-row">
+            <span className="field-label">{t.fieldParagraph}</span>
+            <span className="char-badge" data-testid="data-record-char-count">
+              {t.charsBadge(rec.paragraphLength)}
+            </span>
+          </div>
+          <span className="field-value paragraph-text" data-testid="data-record-paragraph">
+            {rec.paragraph}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="panel-grid" data-testid="panel-mock-data">
+    <div
+      className={`panel-grid panel-grid-match-height${hasBvaEdges ? ' panel-grid-3col' : ''}`}
+      data-testid="panel-mock-data"
+    >
       <form className="card config-card" onSubmit={handleGenerate} noValidate>
         <div className="card-header">
           <h2 data-testid="data-heading">{t.heading}</h2>
@@ -489,90 +579,38 @@ export const MockDataTab: React.FC<MockDataTabProps> = ({ uiLang }) => {
         </div>
       </form>
 
-      <div className="card results-card">
-        <div className="card-header row-between">
-          <div>
-            <h2>{t.resultsHeading}</h2>
-            <p>{t.resultsDesc}</p>
-          </div>
-          <span className="badge">{t.recordBadge(records.length)}</span>
-        </div>
-
-        <div className="records-list" data-testid="data-results-list">
-          {records.map((rec, idx) => (
-            <div className="record-card" key={`${rec.index}-${rec.thaiId}`} data-testid={`data-record-card-${idx}`}>
-              <div className="record-card-top">
-                <div className="record-card-badges">
-                  <span className="record-index">#{rec.index}</span>
-                  {rec.boundaryTag && (
-                    <span
-                      className={`bva-pill ${rec.boundaryTag === 'in-range' ? 'bva-ok' : 'bva-edge'}`}
-                      data-testid="data-record-bva-badge"
-                    >
-                      {rec.boundaryTag === 'below-min'
-                        ? t.bvaBelowMin
-                        : rec.boundaryTag === 'above-max'
-                          ? t.bvaAboveMax
-                          : t.bvaInRange}
-                    </span>
-                  )}
-                </div>
-                <span className="lang-pill">{rec.language.toUpperCase()}</span>
+      <div className="results-anchor">
+        <div
+          className={hasBvaEdges ? 'results-columns-2col' : 'results-column'}
+          data-testid="data-results-list"
+        >
+          <div className="card results-card" data-testid="data-inrange-section">
+            <div className="card-header row-between">
+              <div>
+                <h2>{hasBvaEdges ? t.inRangeSectionHeading : t.resultsHeading}</h2>
+                <p>{hasBvaEdges ? t.inRangeSectionDesc : t.resultsDesc}</p>
               </div>
-              <div className="record-grid">
-                <button type="button" className="record-field" onClick={() => copyField(t.fieldName, rec.fullName)}>
-                  <div className="field-label-row">
-                    <span className="field-label">{t.fieldName}</span>
-                    <span className="char-badge" data-testid="data-record-name-length">
-                      {countVisibleChars(rec.fullName)}
-                    </span>
-                  </div>
-                  <span className="field-value" data-testid="data-record-name">{rec.fullName}</span>
-                </button>
-                <button type="button" className="record-field" onClick={() => copyField(t.fieldPhone, rec.phone)}>
-                  <span className="field-label">{t.fieldPhone}</span>
-                  <span className="field-value mono" data-testid="data-record-phone">{rec.phone}</span>
-                </button>
-                <button type="button" className="record-field" onClick={() => copyField(t.fieldThaiId, rec.thaiId)}>
-                  <span className="field-label">{t.fieldThaiId}</span>
-                  <span className="field-value mono" data-testid="data-record-thai-id">{rec.thaiId}</span>
-                </button>
-                <button type="button" className="record-field" onClick={() => copyField(t.fieldEmail, rec.email)}>
-                  <div className="field-label-row">
-                    <span className="field-label">{t.fieldEmail}</span>
-                    <span className="char-badge" data-testid="data-record-email-length">
-                      {rec.email.length}
-                    </span>
-                  </div>
-                  <span className="field-value mono" data-testid="data-record-email">{rec.email}</span>
-                </button>
-                <button type="button" className="record-field" onClick={() => copyField(t.fieldBirthDate, rec.birthDate)}>
-                  <span className="field-label">{t.fieldBirthDate}</span>
-                  <span className="field-value mono" data-testid="data-record-birthdate">{rec.birthDate}</span>
-                </button>
-                <button type="button" className="record-field record-span-2" onClick={() => copyField(t.fieldAddress, rec.address)}>
-                  <div className="field-label-row">
-                    <span className="field-label">{t.fieldAddress}</span>
-                    <span className="char-badge" data-testid="data-record-address-length">
-                      {countVisibleChars(rec.address)}
-                    </span>
-                  </div>
-                  <span className="field-value" data-testid="data-record-address">{rec.address}</span>
-                </button>
-                <button type="button" className="record-field record-span-2" onClick={() => copyField(t.fieldParagraph, rec.paragraph)}>
-                  <div className="field-label-row">
-                    <span className="field-label">{t.fieldParagraph}</span>
-                    <span className="char-badge" data-testid="data-record-char-count">
-                      {t.charsBadge(rec.paragraphLength)}
-                    </span>
-                  </div>
-                  <span className="field-value paragraph-text" data-testid="data-record-paragraph">
-                    {rec.paragraph}
-                  </span>
-                </button>
+              <span className="badge">{t.recordBadge(inRangeRecords.length)}</span>
+            </div>
+            <div className="records-list">
+              {inRangeRecords.map((rec, i) => renderRecordCard(rec, i + 1))}
+            </div>
+          </div>
+
+          {hasBvaEdges && (
+            <div className="card results-card bva-results-card" data-testid="data-bva-section">
+              <div className="card-header row-between">
+                <div>
+                  <h2>{t.bvaSectionHeading}</h2>
+                  <p>{t.bvaSectionDesc}</p>
+                </div>
+                <span className="badge badge-bva">{t.bvaSectionBadge(edgeRecords.length)}</span>
+              </div>
+              <div className="records-list">
+                {edgeRecords.map((rec, i) => renderRecordCard(rec, i + 1))}
               </div>
             </div>
-          ))}
+          )}
         </div>
       </div>
     </div>
