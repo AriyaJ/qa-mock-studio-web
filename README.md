@@ -9,7 +9,7 @@ A 100% client-side **React + TypeScript + Vite** web application built for Softw
 1. **Mock Data**
    - Realistic Thai & English names, prefixes, matched addresses (subdistrict / district / province / postal code), mobile numbers, emails, birth dates, and paragraphs.
    - **Valid Thai National ID (13 digits)** passing **Mod 11** checksum validation.
-   - **Field Length Controls (Min–Max)**: Optional character length bounds for **Full Name** (`2–500`), **Email** (`6–254`, valid RFC format), and **Address** (`5–1,000`).
+   - **Field Length Controls (Min–Max) + BVA Mode**: Optional character length bounds for **Full Name** (`2–500`), **Email** (`6–254`, valid RFC format), and **Address** (`5–1,000`), with **Auto-adjust Records**, **systematic full-range coverage** (zero redundant duplicates), and **out-of-range Edge Cases (`Min−1` at #1, `Max+1` at #2)**.
    - **Paragraph Length Control**: Exact length or Min–Max range, measured in **Visible Characters (Graphemes)** via `Intl.Segmenter` with **Word-Safe** cutting.
    - Batch generation (`1–1,000` records), Copy JSON, Export JSON, Export CSV (UTF-8 BOM).
 

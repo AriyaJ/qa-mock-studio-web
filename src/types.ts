@@ -8,6 +8,7 @@ export type PdfContentMode = 'paragraphs' | 'table';
 export type TabKey = 'data' | 'image' | 'file';
 export type UiLang = 'en' | 'th';
 export type ThemeMode = 'light' | 'dark';
+export type BoundaryTag = 'below-min' | 'above-max' | 'in-range';
 
 export interface FieldLengthLimit {
   enabled: boolean;
@@ -28,6 +29,7 @@ export interface DataGeneratorConfig {
   formatPhoneWithHyphen: boolean;
   formatIdWithHyphen: boolean;
   fieldLengthControls?: FieldLengthControls;
+  includeBoundaryEdgeCases?: boolean;
   paragraphLengthMode: LengthMode;
   paragraphExactLength: number;
   paragraphMinLength: number;
@@ -47,6 +49,7 @@ export interface GeneratedRecord {
   birthDate: string;
   paragraph: string;
   paragraphLength: number;
+  boundaryTag?: BoundaryTag;
 }
 
 export interface ImageGeneratorConfig {

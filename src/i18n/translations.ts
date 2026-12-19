@@ -36,6 +36,12 @@ export interface AppStrings {
     addressLabel: (min: number, max: number) => string;
     minPlaceholder: string;
     maxPlaceholder: string;
+    autoDynamicCount: string;
+    includeBvaEdges: string;
+    dynamicSyncNote: (count: number, includeBva: boolean) => string;
+    bvaBelowMin: string;
+    bvaAboveMax: string;
+    bvaInRange: string;
     paragraphHeading: string;
     lengthModeLabel: string;
     lengthExact: string;
@@ -174,6 +180,15 @@ export const TRANSLATIONS: Record<UiLang, AppStrings> = {
       addressLabel: (min, max) => `Address (${min}–${max})`,
       minPlaceholder: 'Min',
       maxPlaceholder: 'Max',
+      autoDynamicCount: 'Auto-adjust Records to cover full range',
+      includeBvaEdges: 'Include out-of-range Edge Cases (Min−1 & Max+1 at #1, #2)',
+      dynamicSyncNote: (count, includeBva) =>
+        includeBva
+          ? `Auto-set to ${count} records (2 BVA edges + ${Math.max(0, count - 2)} range values)`
+          : `Auto-set to ${count} records (covering full range without duplicates)`,
+      bvaBelowMin: 'BVA: Min−1',
+      bvaAboveMax: 'BVA: Max+1',
+      bvaInRange: 'In Range',
       paragraphHeading: 'Paragraph Length Control',
       lengthModeLabel: 'Length Mode',
       lengthExact: 'Exact Length',
@@ -310,6 +325,15 @@ export const TRANSLATIONS: Record<UiLang, AppStrings> = {
       addressLabel: (min, max) => `ที่อยู่ (${min}–${max})`,
       minPlaceholder: 'ต่ำสุด',
       maxPlaceholder: 'สูงสุด',
+      autoDynamicCount: 'ปรับจำนวนรายการอัตโนมัติให้ครอบคลุมช่วงค่าทั้งหมด',
+      includeBvaEdges: 'สร้างเคสขอบเขตเกินช่วง (Min−1 และ Max+1 ไว้ที่อันดับ #1, #2)',
+      dynamicSyncNote: (count, includeBva) =>
+        includeBva
+          ? `ปรับอัตโนมัติเป็น ${count} รายการ (เคสขอบเขต 2 รายการ + ช่วงค่า ${Math.max(0, count - 2)} รายการ)`
+          : `ปรับอัตโนมัติเป็น ${count} รายการ (ครอบคลุมช่วงค่าครบไม่ซ้ำ)`,
+      bvaBelowMin: 'ขอบเขต: Min−1',
+      bvaAboveMax: 'ขอบเขต: Max+1',
+      bvaInRange: 'ในขอบเขต',
       paragraphHeading: 'กำหนดความยาวข้อความพารากราฟ',
       lengthModeLabel: 'โหมดความยาว',
       lengthExact: 'ระบุจำนวนเป๊ะ (Exact)',

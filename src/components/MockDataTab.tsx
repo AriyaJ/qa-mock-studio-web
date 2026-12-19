@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   MAX_ADDRESS_CHARS,
   MAX_EMAIL_CHARS,
@@ -20,6 +20,7 @@ import {
   UiLang,
 } from '../types';
 import {
+  computeDynamicRecordCount,
   exportToCsv,
   exportToJson,
   generateRecords,
@@ -57,6 +58,8 @@ export const MockDataTab: React.FC<MockDataTabProps> = ({ uiLang }) => {
   const [addressLenEnabled, setAddressLenEnabled] = useState(false);
   const [addressMinRaw, setAddressMinRaw] = useState('20');
   const [addressMaxRaw, setAddressMaxRaw] = useState('120');
+  const [autoDynamicCount, setAutoDynamicCount] = useState(true);
+  const [includeBoundaryEdgeCases, setIncludeBoundaryEdgeCases] = useState(true);
 
   const [paragraphLengthMode, setParagraphLengthMode] = useState<LengthMode>('exact');
   const [exactLenRaw, setExactLenRaw] = useState('120');
@@ -79,29 +82,40 @@ export const MockDataTab: React.FC<MockDataTabProps> = ({ uiLang }) => {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
+  const fieldControlsObj = {
+    fullName: {
+      enabled: fullNameLenEnabled,
+      min: parseStrictInt(fullNameMinRaw),
+      max: parseStrictInt(fullNameMaxRaw),
+    },
+    email: {
+      enabled: emailLenEnabled,
+      min: parseStrictInt(emailMinRaw),
+      max: parseStrictInt(emailMaxRaw),
+    },
+    address: {
+      enabled: addressLenEnabled,
+      min: parseStrictInt(addressMinRaw),
+      max: parseStrictInt(addressMaxRaw),
+    },
+  };
+  const anyFieldEnabled = fullNameLenEnabled || emailLenEnabled || addressLenEnabled;
+  const dynamicCount = computeDynamicRecordCount(fieldControlsObj, includeBoundaryEdgeCases);
+
+  useEffect(() => {
+    if (autoDynamicCount && dynamicCount !== null) {
+      setCountRaw(String(dynamicCount));
+    }
+  }, [autoDynamicCount, dynamicCount]);
+
   const buildConfig = (): DataGeneratorConfig => ({
     language,
     count: parseStrictInt(countRaw),
     includePrefix,
     formatPhoneWithHyphen,
     formatIdWithHyphen,
-    fieldLengthControls: {
-      fullName: {
-        enabled: fullNameLenEnabled,
-        min: parseStrictInt(fullNameMinRaw),
-        max: parseStrictInt(fullNameMaxRaw),
-      },
-      email: {
-        enabled: emailLenEnabled,
-        min: parseStrictInt(emailMinRaw),
-        max: parseStrictInt(emailMaxRaw),
-      },
-      address: {
-        enabled: addressLenEnabled,
-        min: parseStrictInt(addressMinRaw),
-        max: parseStrictInt(addressMaxRaw),
-      },
-    },
+    fieldLengthControls: fieldControlsObj,
+    includeBoundaryEdgeCases,
     paragraphLengthMode,
     paragraphExactLength: parseStrictInt(exactLenRaw),
     paragraphMinLength: parseStrictInt(minLenRaw),
@@ -207,7 +221,12 @@ export const MockDataTab: React.FC<MockDataTabProps> = ({ uiLang }) => {
               type="text"
               inputMode="numeric"
               value={countRaw}
-              onChange={(e) => setCountRaw(e.target.value)}
+              onChange={(e) => {
+                setCountRaw(e.target.value);
+                if (anyFieldEnabled) {
+                  setAutoDynamicCount(false);
+                }
+              }}
             />
           </div>
         </div>
@@ -353,6 +372,32 @@ export const MockDataTab: React.FC<MockDataTabProps> = ({ uiLang }) => {
           </div>
         </div>
 
+        <div className="toggle-group bva-toggles">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              data-testid="field-dynamic-count-toggle"
+              checked={autoDynamicCount}
+              onChange={(e) => setAutoDynamicCount(e.target.checked)}
+            />
+            <span>{t.autoDynamicCount}</span>
+          </label>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              data-testid="field-bva-edge-toggle"
+              checked={includeBoundaryEdgeCases}
+              onChange={(e) => setIncludeBoundaryEdgeCases(e.target.checked)}
+            />
+            <span>{t.includeBvaEdges}</span>
+          </label>
+          {autoDynamicCount && dynamicCount !== null && (
+            <p className="helper-note dynamic-note" data-testid="field-dynamic-count-note">
+              {t.dynamicSyncNote(dynamicCount, includeBoundaryEdgeCases)}
+            </p>
+          )}
+        </div>
+
         <div className="section-divider">
           <h3>{t.paragraphHeading}</h3>
         </div>
@@ -457,7 +502,21 @@ export const MockDataTab: React.FC<MockDataTabProps> = ({ uiLang }) => {
           {records.map((rec, idx) => (
             <div className="record-card" key={`${rec.index}-${rec.thaiId}`} data-testid={`data-record-card-${idx}`}>
               <div className="record-card-top">
-                <span className="record-index">#{rec.index}</span>
+                <div className="record-card-badges">
+                  <span className="record-index">#{rec.index}</span>
+                  {rec.boundaryTag && (
+                    <span
+                      className={`bva-pill ${rec.boundaryTag === 'in-range' ? 'bva-ok' : 'bva-edge'}`}
+                      data-testid="data-record-bva-badge"
+                    >
+                      {rec.boundaryTag === 'below-min'
+                        ? t.bvaBelowMin
+                        : rec.boundaryTag === 'above-max'
+                          ? t.bvaAboveMax
+                          : t.bvaInRange}
+                    </span>
+                  )}
+                </div>
                 <span className="lang-pill">{rec.language.toUpperCase()}</span>
               </div>
               <div className="record-grid">

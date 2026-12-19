@@ -25,7 +25,13 @@ import {
   THAI_SOIS,
   THAI_SURNAMES,
 } from '../data/thaiData';
-import { DataGeneratorConfig, FieldLengthLimit, GeneratedRecord } from '../types';
+import {
+  BoundaryTag,
+  DataGeneratorConfig,
+  FieldLengthControls,
+  FieldLengthLimit,
+  GeneratedRecord,
+} from '../types';
 import { pickRandom, randomInt, RngFn } from './prng';
 import { countVisibleChars, generateTextWithLength, splitGraphemes } from './textLength';
 import { generateThaiId } from './thaiId';
@@ -127,25 +133,96 @@ function sliceGraphemesSafe(
   return parts.join('');
 }
 
-function fitFullNameToLength(
+export interface PlannedLength {
+  length: number;
+  tag: BoundaryTag;
+}
+
+/**
+ * Computes the dynamic record count needed to cover the widest enabled Field Length Control
+ * range, plus 2 out-of-range BVA edge cases (Min-1 and Max+1) when enabled.
+ */
+export function computeDynamicRecordCount(
+  controls?: FieldLengthControls,
+  includeBva = false
+): number | null {
+  if (!controls) return null;
+  const validSpans = [controls.fullName, controls.email, controls.address]
+    .filter(
+      (l) =>
+        l.enabled &&
+        Number.isInteger(l.min) &&
+        Number.isInteger(l.max) &&
+        l.min >= 1 &&
+        l.min <= l.max
+    )
+    .map((l) => l.max - l.min + 1);
+
+  if (validSpans.length === 0) return null;
+  const maxSpan = Math.max(...validSpans);
+  return Math.min(MAX_RECORDS, Math.max(MIN_RECORDS, maxSpan + (includeBva ? 2 : 0)));
+}
+
+/**
+ * Builds a deterministic length schedule ensuring full-range coverage without redundant
+ * duplicates, and placing Min-1 / Max+1 BVA edge cases at index #0 and #1 when enabled.
+ */
+export function buildTargetLengths(
+  count: number,
+  min: number,
+  max: number,
+  includeBva: boolean
+): PlannedLength[] {
+  const plan: PlannedLength[] = [];
+  if (count <= 0) return plan;
+
+  if (includeBva) {
+    plan.push({ length: Math.max(1, min - 1), tag: 'below-min' });
+    if (plan.length < count) {
+      plan.push({ length: max + 1, tag: 'above-max' });
+    }
+  }
+
+  const remaining = count - plan.length;
+  if (remaining <= 0) return plan;
+
+  const span = max - min + 1;
+  if (remaining === 1) {
+    plan.push({ length: min, tag: 'in-range' });
+  } else if (remaining < span) {
+    // Spread evenly across [min, max] so both boundaries are covered without duplicates
+    for (let i = 0; i < remaining; i++) {
+      const len = min + Math.round((i * (max - min)) / (remaining - 1));
+      plan.push({ length: len, tag: 'in-range' });
+    }
+  } else {
+    // Cover every integer in [min, max] systematically before cycling
+    for (let i = 0; i < remaining; i++) {
+      plan.push({ length: min + (i % span), tag: 'in-range' });
+    }
+  }
+
+  return plan;
+}
+
+function fitFullNameExactLength(
   baseName: string,
   recLang: 'th' | 'en',
-  minLen: number,
-  maxLen: number,
+  targetLen: number,
   rng: RngFn
 ): string {
-  const cur = countVisibleChars(baseName);
-  if (cur >= minLen && cur <= maxLen) return baseName;
-  const target = randomInt(rng, minLen, maxLen);
+  if (targetLen <= 1) {
+    return splitGraphemes(baseName.trimStart())[0] || (recLang === 'th' ? 'ก' : 'A');
+  }
   let buf = baseName;
-  while (countVisibleChars(buf) < target) {
+  while (countVisibleChars(buf) < targetLen) {
     const extra =
       recLang === 'th'
         ? pickRandom(rng, THAI_SURNAMES)
         : pickRandom(rng, ENGLISH_SURNAMES);
     buf = `${buf} ${extra}`;
   }
-  return sliceGraphemesSafe(buf, target, recLang === 'th' ? 'ก' : 'a');
+  return sliceGraphemesSafe(buf, targetLen, recLang === 'th' ? 'ก' : 'a');
 }
 
 function buildLabelChunk(length: number, rng: RngFn): string {
@@ -157,22 +234,22 @@ function buildLabelChunk(length: number, rng: RngFn): string {
   return out.slice(0, length);
 }
 
-function fitEmailToLength(
-  baseEmail: string,
+function fitEmailExactLength(
   baseLocal: string,
-  minLen: number,
-  maxLen: number,
+  targetLen: number,
   rng: RngFn
 ): string {
-  if (baseEmail.length >= minLen && baseEmail.length <= maxLen) return baseEmail;
-  const target = randomInt(rng, minLen, maxLen);
+  // Intentional BVA below-minimum case: shortest valid RFC email is 6 chars (a@a.co)
+  if (targetLen < 6) {
+    return 'a@b.c'.slice(0, Math.max(1, targetLen));
+  }
   const domains = ['example.com', 'qa-test.dev', 'mockmail.org', 'testdemo.net'] as const;
-  let domain: string = target < 15 ? 'a.co' : pickRandom(rng, domains);
+  let domain: string = targetLen < 15 ? 'a.co' : pickRandom(rng, domains);
 
   // Keep RFC local-part strictly within [1, 64] by adding subdomains when needed
-  if (target - 1 - domain.length > 64) {
+  if (targetLen - 1 - domain.length > 64) {
     const targetLocal = 40;
-    let rem = target - 1 - targetLocal - domain.length;
+    let rem = targetLen - 1 - targetLocal - domain.length;
     const labels: string[] = [];
     while (rem > 0) {
       if (rem <= 20) {
@@ -189,7 +266,7 @@ function fitEmailToLength(
     domain = `${labels.join('.')}.${domain}`;
   }
 
-  const localLen = target - 1 - domain.length;
+  const localLen = targetLen - 1 - domain.length;
   let local = baseLocal.toLowerCase().replace(/[^a-z0-9.]/g, '').replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '');
   if (!local) local = 'u';
 
@@ -210,31 +287,38 @@ function fitEmailToLength(
   return `${local}@${domain}`;
 }
 
-function fitAddressToLength(
+function fitAddressExactLength(
   baseAddress: string,
   recLang: 'th' | 'en',
-  minLen: number,
-  maxLen: number,
+  targetLen: number,
   rng: RngFn
 ): string {
-  const cur = countVisibleChars(baseAddress);
-  if (cur >= minLen && cur <= maxLen) return baseAddress;
-  const target = randomInt(rng, minLen, maxLen);
+  if (targetLen <= 1) {
+    return splitGraphemes(baseAddress.trimStart())[0] || (recLang === 'th' ? 'ก' : '1');
+  }
   let buf = baseAddress;
-  while (countVisibleChars(buf) < target) {
+  while (countVisibleChars(buf) < targetLen) {
     const ext =
       recLang === 'th'
         ? ` อาคาร${pickRandom(rng, THAI_ROADS)} ชั้น ${randomInt(rng, 1, 35)} ห้อง ${randomInt(rng, 100, 999)}`
         : `, Suite ${randomInt(rng, 100, 999)}, Floor ${randomInt(rng, 1, 30)}, ${pickRandom(rng, ENGLISH_STREETS)}`;
     buf += ext;
   }
-  return sliceGraphemesSafe(buf, target, recLang === 'th' ? 'ก' : 'a');
+  return sliceGraphemesSafe(buf, targetLen, recLang === 'th' ? 'ก' : 'a');
+}
+
+interface FieldLengthTargets {
+  fullName?: number;
+  email?: number;
+  address?: number;
+  boundaryTag?: BoundaryTag;
 }
 
 function generateSingleRecord(
   index: number,
   config: DataGeneratorConfig,
-  rng: RngFn
+  rng: RngFn,
+  targets: FieldLengthTargets
 ): GeneratedRecord {
   const recLang: 'th' | 'en' =
     config.language === 'mixed' ? (index % 2 === 0 ? 'th' : 'en') : config.language;
@@ -293,27 +377,14 @@ function generateSingleRecord(
   const thaiId = generateThaiId(rng, config.formatIdWithHyphen);
   const birthDate = generateBirthDate(rng);
 
-  const fl = config.fieldLengthControls;
-  if (fl?.fullName.enabled) {
-    fullName = fitFullNameToLength(
-      fullName,
-      recLang,
-      fl.fullName.min,
-      fl.fullName.max,
-      rng
-    );
+  if (targets.fullName !== undefined) {
+    fullName = fitFullNameExactLength(fullName, recLang, targets.fullName, rng);
   }
-  if (fl?.email.enabled) {
-    email = fitEmailToLength(email, emailLocal, fl.email.min, fl.email.max, rng);
+  if (targets.email !== undefined) {
+    email = fitEmailExactLength(emailLocal, targets.email, rng);
   }
-  if (fl?.address.enabled) {
-    address = fitAddressToLength(
-      address,
-      recLang,
-      fl.address.min,
-      fl.address.max,
-      rng
-    );
+  if (targets.address !== undefined) {
+    address = fitAddressExactLength(address, recLang, targets.address, rng);
   }
 
   const paragraph = generateTextWithLength({
@@ -325,7 +396,7 @@ function generateSingleRecord(
     rng,
   });
 
-  return {
+  const record: GeneratedRecord = {
     index: index + 1,
     language: recLang,
     fullName,
@@ -339,6 +410,10 @@ function generateSingleRecord(
     paragraph,
     paragraphLength: countVisibleChars(paragraph),
   };
+  if (targets.boundaryTag) {
+    record.boundaryTag = targets.boundaryTag;
+  }
+  return record;
 }
 
 export function generateRecords(
@@ -349,9 +424,33 @@ export function generateRecords(
   if (err) {
     throw new Error(err);
   }
+
+  const fl = config.fieldLengthControls;
+  const includeBva = Boolean(config.includeBoundaryEdgeCases);
+  const namePlan = fl?.fullName.enabled
+    ? buildTargetLengths(config.count, fl.fullName.min, fl.fullName.max, includeBva)
+    : null;
+  const emailPlan = fl?.email.enabled
+    ? buildTargetLengths(config.count, fl.email.min, fl.email.max, includeBva)
+    : null;
+  const addrPlan = fl?.address.enabled
+    ? buildTargetLengths(config.count, fl.address.min, fl.address.max, includeBva)
+    : null;
+  const hasAnyFieldControl = Boolean(namePlan || emailPlan || addrPlan);
+
   const records: GeneratedRecord[] = [];
   for (let i = 0; i < config.count; i++) {
-    records.push(generateSingleRecord(i, config, rng));
+    const tag = hasAnyFieldControl
+      ? namePlan?.[i]?.tag ?? emailPlan?.[i]?.tag ?? addrPlan?.[i]?.tag ?? 'in-range'
+      : undefined;
+    records.push(
+      generateSingleRecord(i, config, rng, {
+        fullName: namePlan?.[i]?.length,
+        email: emailPlan?.[i]?.length,
+        address: addrPlan?.[i]?.length,
+        boundaryTag: tag,
+      })
+    );
   }
   return records;
 }
@@ -369,6 +468,7 @@ export function exportToCsv(records: GeneratedRecord[]): string {
   const headers = [
     'Index',
     'Language',
+    'BoundaryCase',
     'FullName',
     'FirstName',
     'LastName',
@@ -386,6 +486,7 @@ export function exportToCsv(records: GeneratedRecord[]): string {
       [
         r.index,
         r.language,
+        r.boundaryTag ?? '',
         r.fullName,
         r.firstName,
         r.lastName,
