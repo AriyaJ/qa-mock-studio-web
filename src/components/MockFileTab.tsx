@@ -17,7 +17,7 @@ import {
   SizeUnit,
   UiLang,
 } from '../types';
-import { formatBytes } from '../utils/bytePadding';
+import { formatBytes, validateTargetSize } from '../utils/bytePadding';
 import { triggerBlobDownload } from '../utils/download';
 import { generateMockFile, validateFileConfig } from '../utils/fileGenerator';
 
@@ -95,6 +95,47 @@ export const MockFileTab: React.FC<MockFileTabProps> = ({ uiLang }) => {
       setBusy(false);
     }
   };
+
+  const configPreview = buildConfig();
+  const safeBaseName =
+    fileName.trim().replace(/[<>:"/\\|?*]/g, '_').replace(/\.(pdf|xlsx|docx)$/i, '') ||
+    (fileType === 'xlsx'
+      ? `mock-sheet-${Number.isInteger(configPreview.sheets) ? configPreview.sheets : '?'}s-${Number.isInteger(configPreview.rows) ? configPreview.rows : '?'}r`
+      : `mock-doc-${Number.isInteger(configPreview.pages) ? configPreview.pages : '?'}p`);
+  const previewFilename = `${safeBaseName}.${fileType}`;
+  const previewLangLabel =
+    language === 'th' ? tc.langTh : language === 'en' ? tc.langEn : tc.langMixed;
+  const previewTypeLabel =
+    fileType === 'pdf' ? t.specPdfTitle : fileType === 'xlsx' ? t.specXlsxTitle : t.specDocxTitle;
+
+  const previewStructure = (() => {
+    if (fileType === 'pdf') {
+      const pLabel = Number.isInteger(configPreview.pages) && configPreview.pages > 0 ? String(configPreview.pages) : '—';
+      const layout = pdfContentMode === 'table' ? t.pdfTable : t.pdfParagraphs;
+      return t.pdfStructureSummary(pLabel, layout);
+    }
+    if (fileType === 'docx') {
+      const pValid = Number.isInteger(configPreview.pages) && configPreview.pages > 0;
+      return t.wordStructureSummary(
+        pValid ? String(configPreview.pages) : '—',
+        pValid ? String(Math.max(0, configPreview.pages - 1)) : '—'
+      );
+    }
+    const sValid = Number.isInteger(configPreview.sheets) && configPreview.sheets > 0;
+    const rValid = Number.isInteger(configPreview.rows) && configPreview.rows > 0;
+    return t.excelStructureSummary(
+      sValid ? String(configPreview.sheets) : '—',
+      rValid ? String(configPreview.rows) : '—',
+      sValid && rValid ? (configPreview.sheets * configPreview.rows).toLocaleString() : '—'
+    );
+  })();
+
+  const liveSizeCheck = validateTargetSize(enableTargetSize, targetSizeValue, targetSizeUnit);
+  const previewTargetSize = !enableTargetSize
+    ? t.liveSizeAuto
+    : liveSizeCheck.error || liveSizeCheck.bytes === null
+      ? t.liveSizeInvalid
+      : `${targetSizeValue.trim()} ${targetSizeUnit} (${liveSizeCheck.bytes.toLocaleString()} B / ${formatBytes(liveSizeCheck.bytes)})`;
 
   return (
     <div className="panel-grid" data-testid="panel-mock-file">
@@ -283,20 +324,57 @@ export const MockFileTab: React.FC<MockFileTabProps> = ({ uiLang }) => {
           <p data-testid="file-info">{infoText ?? t.specReady}</p>
         </div>
 
+        <div className="live-spec-card" data-testid="file-live-spec">
+          <div className="live-spec-title">{t.liveSummaryTitle}</div>
+          <div className="live-spec-grid">
+            <div className="live-spec-row">
+              <span className="live-spec-label">{t.liveFilename}</span>
+              <span className="live-spec-value mono" data-testid="spec-filename">{previewFilename}</span>
+            </div>
+            <div className="live-spec-row">
+              <span className="live-spec-label">{t.liveType}</span>
+              <span className="live-spec-value" data-testid="spec-type">{previewTypeLabel}</span>
+            </div>
+            <div className="live-spec-row">
+              <span className="live-spec-label">{t.liveLang}</span>
+              <span className="live-spec-value" data-testid="spec-language">{previewLangLabel}</span>
+            </div>
+            <div className="live-spec-row">
+              <span className="live-spec-label">{t.liveStructure}</span>
+              <span className="live-spec-value" data-testid="spec-structure">{previewStructure}</span>
+            </div>
+            <div className="live-spec-row">
+              <span className="live-spec-label">{t.liveSize}</span>
+              <span
+                className={`live-spec-value ${enableTargetSize && liveSizeCheck.error ? 'spec-error-text' : ''}`}
+                data-testid="spec-target-size"
+              >
+                {previewTargetSize}
+              </span>
+            </div>
+          </div>
+        </div>
+
         <div className="spec-list">
-          <div className="spec-item">
-            <strong>{t.specPdfTitle}</strong>
-            <span>{t.specPdfDesc}</span>
-          </div>
-          <div className="spec-item">
-            <strong>{t.specXlsxTitle}</strong>
-            <span>{t.specXlsxDesc}</span>
-          </div>
-          <div className="spec-item">
-            <strong>{t.specDocxTitle}</strong>
-            <span>{t.specDocxDesc}</span>
-          </div>
-          <div className="spec-item highlight">
+          {fileType === 'pdf' && (
+            <div className="spec-item" data-testid="spec-card-pdf">
+              <strong>{t.specPdfTitle}</strong>
+              <span>{t.specPdfDesc}</span>
+            </div>
+          )}
+          {fileType === 'xlsx' && (
+            <div className="spec-item" data-testid="spec-card-xlsx">
+              <strong>{t.specXlsxTitle}</strong>
+              <span>{t.specXlsxDesc}</span>
+            </div>
+          )}
+          {fileType === 'docx' && (
+            <div className="spec-item" data-testid="spec-card-docx">
+              <strong>{t.specDocxTitle}</strong>
+              <span>{t.specDocxDesc}</span>
+            </div>
+          )}
+          <div className="spec-item highlight" data-testid="spec-card-cap">
             <strong>{t.specCapTitle}</strong>
             <span>{t.specCapDesc(MAX_FILE_SIZE_MB)}</span>
           </div>

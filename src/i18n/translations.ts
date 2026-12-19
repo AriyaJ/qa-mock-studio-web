@@ -122,6 +122,17 @@ export interface AppStrings {
     specDocxDesc: string;
     specCapTitle: string;
     specCapDesc: (maxMb: number) => string;
+    liveSummaryTitle: string;
+    liveFilename: string;
+    liveType: string;
+    liveLang: string;
+    liveStructure: string;
+    liveSize: string;
+    liveSizeAuto: string;
+    liveSizeInvalid: string;
+    pdfStructureSummary: (pages: string, layout: string) => string;
+    wordStructureSummary: (pages: string, breaks: string) => string;
+    excelStructureSummary: (sheets: string, rows: string, total: string) => string;
     downloadedStatus: (name: string, rawBytes: string, human: string) => string;
   };
 }
@@ -167,7 +178,7 @@ export const TRANSLATIONS: Record<UiLang, AppStrings> = {
       lengthModeLabel: 'Length Mode',
       lengthExact: 'Exact Length',
       lengthRange: 'Range (Min – Max)',
-      exactCharsLabel: (min, max) => `Exact Visible Characters (${min}–${max})`,
+      exactCharsLabel: (min, max) => `Exact Chars (${min}–${max})`,
       minLenLabel: 'Min Length',
       maxLenLabel: 'Max Length',
       modeNote: 'Counts visible characters (graphemes) and cuts safely on word boundaries.',
@@ -249,6 +260,17 @@ export const TRANSLATIONS: Record<UiLang, AppStrings> = {
       specDocxDesc: 'Uses explicit OpenXML page breaks between pages and uncompressed docProps/padding.bin entries for instant sizing up to 150 MB.',
       specCapTitle: 'Browser Safety Cap',
       specCapDesc: (maxMb) => `Maximum target size is strictly enforced at ${maxMb} MB (157,286,400 bytes) to protect browser memory.`,
+      liveSummaryTitle: 'Live Output Summary',
+      liveFilename: 'Filename',
+      liveType: 'Format',
+      liveLang: 'Language',
+      liveStructure: 'Structure',
+      liveSize: 'Target Size',
+      liveSizeAuto: 'Auto (content size)',
+      liveSizeInvalid: 'Invalid / Exceeds 150 MB',
+      pdfStructureSummary: (pages, layout) => `${pages} page(s) • ${layout}`,
+      wordStructureSummary: (pages, breaks) => `${pages} page(s) • ${breaks} page break(s)`,
+      excelStructureSummary: (sheets, rows, total) => `${sheets} sheet(s) × ${rows} row(s) (${total} data rows)`,
       downloadedStatus: (name, rawBytes, human) => `Downloaded ${name} (${rawBytes} bytes / ${human}).`,
     },
   },
@@ -292,7 +314,7 @@ export const TRANSLATIONS: Record<UiLang, AppStrings> = {
       lengthModeLabel: 'โหมดความยาว',
       lengthExact: 'ระบุจำนวนเป๊ะ (Exact)',
       lengthRange: 'ระบุช่วง (Min – Max)',
-      exactCharsLabel: (min, max) => `จำนวนตัวอักษรที่มองเห็น (${min}–${max})`,
+      exactCharsLabel: (min, max) => `จำนวนตัวอักษร (${min}–${max})`,
       minLenLabel: 'ต่ำสุด',
       maxLenLabel: 'สูงสุด',
       modeNote: 'นับเฉพาะตัวอักษรที่มองเห็นจริง (Visible Characters) และตัดคำแบบปลอดภัย (Word-Safe)',
@@ -374,6 +396,17 @@ export const TRANSLATIONS: Record<UiLang, AppStrings> = {
       specDocxDesc: 'แทรก Page Break แยกแต่ละหน้าชัดเจน และเติมขนาดผ่าน docProps/padding.bin แบบไม่บีบอัดสูงสุด 150 MB',
       specCapTitle: 'ขีดจำกัดความปลอดภัยเบราว์เซอร์',
       specCapDesc: (maxMb) => `จำกัดขนาดไฟล์สูงสุดไว้ที่ ${maxMb} MB (157,286,400 ไบต์) เพื่อป้องกันหน่วยความจำเต็ม`,
+      liveSummaryTitle: 'สรุปไฟล์ที่จะสร้าง (อัปเดตทันที)',
+      liveFilename: 'ชื่อไฟล์',
+      liveType: 'ประเภทไฟล์',
+      liveLang: 'ภาษาเนื้อหา',
+      liveStructure: 'โครงสร้าง',
+      liveSize: 'ขนาดเป้าหมาย',
+      liveSizeAuto: 'อัตโนมัติ (ตามเนื้อหา)',
+      liveSizeInvalid: 'ค่าไม่ถูกต้อง / เกิน 150 MB',
+      pdfStructureSummary: (pages, layout) => `${pages} หน้า • ${layout}`,
+      wordStructureSummary: (pages, breaks) => `${pages} หน้า • คั่นหน้า ${breaks} จุด`,
+      excelStructureSummary: (sheets, rows, total) => `${sheets} ชีต × ${rows} แถว (รวม ${total} แถวข้อมูล)`,
       downloadedStatus: (name, rawBytes, human) => `ดาวน์โหลด ${name} แล้ว (${rawBytes} ไบต์ / ${human})`,
     },
   },
