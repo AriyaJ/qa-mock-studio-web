@@ -8,12 +8,14 @@ import {
   MIN_ROWS,
   MIN_SHEETS,
 } from '../constants';
+import { TRANSLATIONS } from '../i18n/translations';
 import {
   FileGeneratorConfig,
   FileType,
   LanguageMode,
   PdfContentMode,
   SizeUnit,
+  UiLang,
 } from '../types';
 import { formatBytes } from '../utils/bytePadding';
 import { triggerBlobDownload } from '../utils/download';
@@ -25,7 +27,14 @@ function parseStrictInt(raw: string): number {
   return Number(trimmed);
 }
 
-export const MockFileTab: React.FC = () => {
+interface MockFileTabProps {
+  uiLang: UiLang;
+}
+
+export const MockFileTab: React.FC<MockFileTabProps> = ({ uiLang }) => {
+  const t = TRANSLATIONS[uiLang].file;
+  const tc = TRANSLATIONS[uiLang].common;
+
   const [fileType, setFileType] = useState<FileType>('pdf');
   const [language, setLanguage] = useState<LanguageMode>('th');
   const [fileName, setFileName] = useState('qa-mock-document');
@@ -39,7 +48,7 @@ export const MockFileTab: React.FC = () => {
   const [targetSizeValue, setTargetSizeValue] = useState('1');
   const [targetSizeUnit, setTargetSizeUnit] = useState<SizeUnit>('MB');
 
-  const [infoText, setInfoText] = useState('Ready — choose PDF, Excel (.xlsx), or Word (.docx).');
+  const [infoText, setInfoText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,9 +88,7 @@ export const MockFileTab: React.FC = () => {
       const result = await generateMockFile(config);
       setInfoText(`${result.summary} • ${result.bytes.toLocaleString()} bytes (${formatBytes(result.bytes)})`);
       triggerBlobDownload(result.blob, result.filename);
-      setStatus(
-        `Downloaded ${result.filename} (${result.bytes.toLocaleString()} bytes / ${formatBytes(result.bytes)}).`
-      );
+      setStatus(t.downloadedStatus(result.filename, result.bytes.toLocaleString(), formatBytes(result.bytes)));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate document.');
     } finally {
@@ -93,13 +100,13 @@ export const MockFileTab: React.FC = () => {
     <div className="panel-grid" data-testid="panel-mock-file">
       <form className="card config-card" onSubmit={handleGenerate} noValidate>
         <div className="card-header">
-          <h2>Mock Document Generator (PDF / Excel / Word)</h2>
-          <p>Specify page count or rows &amp; sheets, optional exact file size (max {MAX_FILE_SIZE_MB} MB), or both together.</p>
+          <h2 data-testid="file-heading">{t.heading}</h2>
+          <p>{t.desc(MAX_FILE_SIZE_MB)}</p>
         </div>
 
         <div className="field-grid-2">
           <div className="field">
-            <label htmlFor="file-type">Document Type</label>
+            <label htmlFor="file-type">{t.typeLabel}</label>
             <select
               id="file-type"
               data-testid="file-type-select"
@@ -109,28 +116,28 @@ export const MockFileTab: React.FC = () => {
                 setError(null);
               }}
             >
-              <option value="pdf">PDF (.pdf — Embedded Thai Font)</option>
-              <option value="xlsx">Excel (.xlsx — Text-Safe Phone &amp; ID)</option>
-              <option value="docx">Word (.docx — Explicit Page Breaks)</option>
+              <option value="pdf">{t.typePdf}</option>
+              <option value="xlsx">{t.typeXlsx}</option>
+              <option value="docx">{t.typeDocx}</option>
             </select>
           </div>
           <div className="field">
-            <label htmlFor="file-language">Content Language</label>
+            <label htmlFor="file-language">{t.contentLangLabel}</label>
             <select
               id="file-language"
               data-testid="file-language-select"
               value={language}
               onChange={(e) => setLanguage(e.target.value as LanguageMode)}
             >
-              <option value="th">Thai (TH)</option>
-              <option value="en">English (EN)</option>
-              <option value="mixed">Mixed (TH + EN)</option>
+              <option value="th">{tc.langTh}</option>
+              <option value="en">{tc.langEn}</option>
+              <option value="mixed">{tc.langMixed}</option>
             </select>
           </div>
         </div>
 
         <div className="field">
-          <label htmlFor="file-name">Output Filename (extension added automatically)</label>
+          <label htmlFor="file-name">{t.filenameLabel}</label>
           <input
             id="file-name"
             data-testid="file-name-input"
@@ -144,7 +151,7 @@ export const MockFileTab: React.FC = () => {
         {fileType === 'pdf' || fileType === 'docx' ? (
           <div className="field-grid-2">
             <div className="field">
-              <label htmlFor="file-pages">Number of Pages ({MIN_PAGES}–{MAX_PAGES})</label>
+              <label htmlFor="file-pages">{t.pagesLabel(MIN_PAGES, MAX_PAGES)}</label>
               <input
                 id="file-pages"
                 data-testid="file-pages-input"
@@ -157,15 +164,15 @@ export const MockFileTab: React.FC = () => {
 
             {fileType === 'pdf' && (
               <div className="field">
-                <label htmlFor="file-pdf-content">PDF Content Layout</label>
+                <label htmlFor="file-pdf-content">{t.pdfLayoutLabel}</label>
                 <select
                   id="file-pdf-content"
                   data-testid="file-pdf-content-select"
                   value={pdfContentMode}
                   onChange={(e) => setPdfContentMode(e.target.value as PdfContentMode)}
                 >
-                  <option value="paragraphs">Profile + Paragraphs</option>
-                  <option value="table">Personal Data List / Table</option>
+                  <option value="paragraphs">{t.pdfParagraphs}</option>
+                  <option value="table">{t.pdfTable}</option>
                 </select>
               </div>
             )}
@@ -173,7 +180,7 @@ export const MockFileTab: React.FC = () => {
         ) : (
           <div className="field-grid-2">
             <div className="field">
-              <label htmlFor="file-sheets">Number of Sheets ({MIN_SHEETS}–{MAX_SHEETS})</label>
+              <label htmlFor="file-sheets">{t.sheetsLabel(MIN_SHEETS, MAX_SHEETS)}</label>
               <input
                 id="file-sheets"
                 data-testid="file-sheets-input"
@@ -184,7 +191,7 @@ export const MockFileTab: React.FC = () => {
               />
             </div>
             <div className="field">
-              <label htmlFor="file-rows">Data Rows per Sheet ({MIN_ROWS}–{MAX_ROWS})</label>
+              <label htmlFor="file-rows">{t.rowsLabel(MIN_ROWS, MAX_ROWS)}</label>
               <input
                 id="file-rows"
                 data-testid="file-rows-input"
@@ -198,7 +205,7 @@ export const MockFileTab: React.FC = () => {
         )}
 
         <div className="section-divider">
-          <h3>Target File Size (Max {MAX_FILE_SIZE_MB} MB)</h3>
+          <h3>{tc.targetSizeHeading(MAX_FILE_SIZE_MB)}</h3>
         </div>
 
         <label className="checkbox-label">
@@ -208,12 +215,12 @@ export const MockFileTab: React.FC = () => {
             checked={enableTargetSize}
             onChange={(e) => setEnableTargetSize(e.target.checked)}
           />
-          <span>Enforce Exact Target File Size (valid container padding, file opens normally)</span>
+          <span>{t.enableSizeLabel}</span>
         </label>
 
         <div className={`field-grid-2 ${enableTargetSize ? '' : 'disabled-section'}`}>
           <div className="field">
-            <label htmlFor="file-size-value">Size Value</label>
+            <label htmlFor="file-size-value">{tc.sizeValueLabel}</label>
             <input
               id="file-size-value"
               data-testid="file-size-value"
@@ -225,7 +232,7 @@ export const MockFileTab: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label htmlFor="file-size-unit">Unit</label>
+            <label htmlFor="file-size-unit">{tc.unitLabel}</label>
             <select
               id="file-size-unit"
               data-testid="file-size-unit"
@@ -233,14 +240,14 @@ export const MockFileTab: React.FC = () => {
               disabled={!enableTargetSize}
               onChange={(e) => setTargetSizeUnit(e.target.value as SizeUnit)}
             >
-              <option value="KB">KB (1,024 B)</option>
-              <option value="MB">MB (1,048,576 B)</option>
+              <option value="KB">{tc.sizeKb}</option>
+              <option value="MB">{tc.sizeMb}</option>
             </select>
           </div>
         </div>
 
         <div className="preset-row">
-          <span className="preset-label">Size Presets:</span>
+          <span className="preset-label">{tc.sizePresetsLabel}</span>
           <button type="button" className="chip" data-testid="file-size-preset-100kb" onClick={() => applySizePreset('100', 'KB')}>
             100 KB
           </button>
@@ -248,7 +255,7 @@ export const MockFileTab: React.FC = () => {
             1 MB
           </button>
           <button type="button" className="chip" data-testid="file-size-preset-150mb" onClick={() => applySizePreset('150', 'MB')}>
-            150 MB (Max)
+            {t.sizePresetMax(MAX_FILE_SIZE_MB)}
           </button>
         </div>
 
@@ -265,33 +272,33 @@ export const MockFileTab: React.FC = () => {
 
         <div className="button-row">
           <button type="submit" className="btn btn-primary" data-testid="btn-generate-file" disabled={busy}>
-            {busy ? 'Building Document…' : 'Generate & Download File'}
+            {busy ? t.btnBusy : t.btnGenerate}
           </button>
         </div>
       </form>
 
       <div className="card info-card">
         <div className="card-header">
-          <h2>Document Specification</h2>
-          <p data-testid="file-info">{infoText}</p>
+          <h2>{t.specHeading}</h2>
+          <p data-testid="file-info">{infoText ?? t.specReady}</p>
         </div>
 
         <div className="spec-list">
           <div className="spec-item">
-            <strong>PDF (.pdf)</strong>
-            <span>Embeds Sarabun Thai TTF font via fontkit and uses ISO 32000 incremental stream updates for exact file sizing.</span>
+            <strong>{t.specPdfTitle}</strong>
+            <span>{t.specPdfDesc}</span>
           </div>
           <div className="spec-item">
-            <strong>Excel (.xlsx)</strong>
-            <span>Stores Phone Numbers and 13-digit Thai National IDs explicitly as Text (<code>@</code>) so leading zeros are never stripped.</span>
+            <strong>{t.specXlsxTitle}</strong>
+            <span>{t.specXlsxDesc}</span>
           </div>
           <div className="spec-item">
-            <strong>Word (.docx)</strong>
-            <span>Uses explicit OpenXML page breaks between pages and uncompressed <code>docProps/padding.bin</code> entries for instant sizing up to 150 MB.</span>
+            <strong>{t.specDocxTitle}</strong>
+            <span>{t.specDocxDesc}</span>
           </div>
           <div className="spec-item highlight">
-            <strong>Browser Safety Cap</strong>
-            <span>Maximum target size is strictly enforced at <strong>{MAX_FILE_SIZE_MB} MB</strong> (157,286,400 bytes) to protect browser memory.</span>
+            <strong>{t.specCapTitle}</strong>
+            <span>{t.specCapDesc(MAX_FILE_SIZE_MB)}</span>
           </div>
         </div>
       </div>

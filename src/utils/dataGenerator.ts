@@ -25,9 +25,9 @@ import {
   THAI_SOIS,
   THAI_SURNAMES,
 } from '../data/thaiData';
-import { CountMode, DataGeneratorConfig, FieldLengthLimit, GeneratedRecord } from '../types';
-import { createRng, pickRandom, randomInt, RngFn } from './prng';
-import { countChars, generateTextWithLength, splitGraphemes } from './textLength';
+import { DataGeneratorConfig, FieldLengthLimit, GeneratedRecord } from '../types';
+import { pickRandom, randomInt, RngFn } from './prng';
+import { countVisibleChars, generateTextWithLength, splitGraphemes } from './textLength';
 import { generateThaiId } from './thaiId';
 
 const THAI_PHONE_PREFIXES = ['06', '08', '09'] as const;
@@ -115,24 +115,16 @@ export function validateDataConfig(config: DataGeneratorConfig): string | null {
   return null;
 }
 
-function sliceSafe(
+function sliceGraphemesSafe(
   text: string,
   targetLen: number,
-  mode: CountMode,
   fallbackChar: string
 ): string {
-  if (mode === 'graphemes') {
-    const parts = splitGraphemes(text).slice(0, targetLen);
-    if (parts.length > 0 && /^\s$/.test(parts[parts.length - 1])) {
-      parts[parts.length - 1] = fallbackChar;
-    }
-    return parts.join('');
+  const parts = splitGraphemes(text).slice(0, targetLen);
+  if (parts.length > 0 && /^\s$/.test(parts[parts.length - 1])) {
+    parts[parts.length - 1] = fallbackChar;
   }
-  let sliced = text.slice(0, targetLen);
-  if (sliced.length > 0 && /\s/.test(sliced[sliced.length - 1])) {
-    sliced = sliced.slice(0, -1) + fallbackChar;
-  }
-  return sliced;
+  return parts.join('');
 }
 
 function fitFullNameToLength(
@@ -140,21 +132,20 @@ function fitFullNameToLength(
   recLang: 'th' | 'en',
   minLen: number,
   maxLen: number,
-  mode: CountMode,
   rng: RngFn
 ): string {
-  const cur = countChars(baseName, mode);
+  const cur = countVisibleChars(baseName);
   if (cur >= minLen && cur <= maxLen) return baseName;
   const target = randomInt(rng, minLen, maxLen);
   let buf = baseName;
-  while (countChars(buf, mode) < target) {
+  while (countVisibleChars(buf) < target) {
     const extra =
       recLang === 'th'
         ? pickRandom(rng, THAI_SURNAMES)
         : pickRandom(rng, ENGLISH_SURNAMES);
     buf = `${buf} ${extra}`;
   }
-  return sliceSafe(buf, target, mode, recLang === 'th' ? 'ก' : 'a');
+  return sliceGraphemesSafe(buf, target, recLang === 'th' ? 'ก' : 'a');
 }
 
 function buildLabelChunk(length: number, rng: RngFn): string {
@@ -224,21 +215,20 @@ function fitAddressToLength(
   recLang: 'th' | 'en',
   minLen: number,
   maxLen: number,
-  mode: CountMode,
   rng: RngFn
 ): string {
-  const cur = countChars(baseAddress, mode);
+  const cur = countVisibleChars(baseAddress);
   if (cur >= minLen && cur <= maxLen) return baseAddress;
   const target = randomInt(rng, minLen, maxLen);
   let buf = baseAddress;
-  while (countChars(buf, mode) < target) {
+  while (countVisibleChars(buf) < target) {
     const ext =
       recLang === 'th'
         ? ` อาคาร${pickRandom(rng, THAI_ROADS)} ชั้น ${randomInt(rng, 1, 35)} ห้อง ${randomInt(rng, 100, 999)}`
         : `, Suite ${randomInt(rng, 100, 999)}, Floor ${randomInt(rng, 1, 30)}, ${pickRandom(rng, ENGLISH_STREETS)}`;
     buf += ext;
   }
-  return sliceSafe(buf, target, mode, recLang === 'th' ? 'ก' : 'a');
+  return sliceGraphemesSafe(buf, target, recLang === 'th' ? 'ก' : 'a');
 }
 
 function generateSingleRecord(
@@ -310,7 +300,6 @@ function generateSingleRecord(
       recLang,
       fl.fullName.min,
       fl.fullName.max,
-      config.paragraphCountMode,
       rng
     );
   }
@@ -323,7 +312,6 @@ function generateSingleRecord(
       recLang,
       fl.address.min,
       fl.address.max,
-      config.paragraphCountMode,
       rng
     );
   }
@@ -334,8 +322,6 @@ function generateSingleRecord(
     exactLength: config.paragraphExactLength,
     minLength: config.paragraphMinLength,
     maxLength: config.paragraphMaxLength,
-    countMode: config.paragraphCountMode,
-    cutMode: config.paragraphCutMode,
     rng,
   });
 
@@ -351,17 +337,18 @@ function generateSingleRecord(
     email,
     birthDate,
     paragraph,
-    paragraphCodeUnits: countChars(paragraph, 'codeUnits'),
-    paragraphGraphemes: countChars(paragraph, 'graphemes'),
+    paragraphLength: countVisibleChars(paragraph),
   };
 }
 
-export function generateRecords(config: DataGeneratorConfig): GeneratedRecord[] {
+export function generateRecords(
+  config: DataGeneratorConfig,
+  rng: RngFn = Math.random
+): GeneratedRecord[] {
   const err = validateDataConfig(config);
   if (err) {
     throw new Error(err);
   }
-  const rng = createRng(config.seed);
   const records: GeneratedRecord[] = [];
   for (let i = 0; i < config.count; i++) {
     records.push(generateSingleRecord(i, config, rng));
@@ -391,8 +378,7 @@ export function exportToCsv(records: GeneratedRecord[]): string {
     'BirthDate',
     'Address',
     'Paragraph',
-    'CodeUnits',
-    'Graphemes',
+    'ParagraphLength',
   ];
   const lines = [headers.map(escapeCsvCell).join(',')];
   for (const r of records) {
@@ -409,8 +395,7 @@ export function exportToCsv(records: GeneratedRecord[]): string {
         r.birthDate,
         r.address,
         r.paragraph,
-        r.paragraphCodeUnits,
-        r.paragraphGraphemes,
+        r.paragraphLength,
       ]
         .map(escapeCsvCell)
         .join(',')

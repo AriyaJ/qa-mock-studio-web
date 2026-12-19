@@ -122,20 +122,20 @@ function buildSampleRecords(
   count: number,
   seed: string
 ): GeneratedRecord[] {
-  return generateRecords({
-    language,
-    count,
-    seed,
-    includePrefix: true,
-    formatPhoneWithHyphen: false,
-    formatIdWithHyphen: false,
-    paragraphLengthMode: 'exact',
-    paragraphExactLength: 140,
-    paragraphMinLength: 100,
-    paragraphMaxLength: 160,
-    paragraphCountMode: 'codeUnits',
-    paragraphCutMode: 'strict',
-  });
+  return generateRecords(
+    {
+      language,
+      count,
+      includePrefix: true,
+      formatPhoneWithHyphen: false,
+      formatIdWithHyphen: false,
+      paragraphLengthMode: 'exact',
+      paragraphExactLength: 140,
+      paragraphMinLength: 100,
+      paragraphMaxLength: 160,
+    },
+    createRng(seed)
+  );
 }
 
 export interface GeneratedFileResult {
@@ -260,8 +260,6 @@ export async function generateMockPdf(
           exactLength: 260,
           minLength: 200,
           maxLength: 300,
-          countMode: 'codeUnits',
-          cutMode: 'wordSafe',
           rng,
         });
         for (const wrapped of wrapTextLines(text, sarabunFont, 11, maxWidth)) {
@@ -449,8 +447,6 @@ export async function generateMockWord(
         exactLength: 220,
         minLength: 180,
         maxLength: 260,
-        countMode: 'codeUnits',
-        cutMode: 'wordSafe',
         rng,
       });
       children.push(

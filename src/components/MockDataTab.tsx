@@ -11,13 +11,13 @@ import {
   MIN_PARAGRAPH_CHARS,
   MIN_RECORDS,
 } from '../constants';
+import { TRANSLATIONS } from '../i18n/translations';
 import {
-  CountMode,
-  CutMode,
   DataGeneratorConfig,
   GeneratedRecord,
   LanguageMode,
   LengthMode,
+  UiLang,
 } from '../types';
 import {
   exportToCsv,
@@ -26,7 +26,7 @@ import {
   validateDataConfig,
 } from '../utils/dataGenerator';
 import { triggerBlobDownload } from '../utils/download';
-import { countChars } from '../utils/textLength';
+import { countVisibleChars } from '../utils/textLength';
 
 function parseStrictInt(raw: string): number {
   const trimmed = raw.trim();
@@ -34,10 +34,16 @@ function parseStrictInt(raw: string): number {
   return Number(trimmed);
 }
 
-export const MockDataTab: React.FC = () => {
+interface MockDataTabProps {
+  uiLang: UiLang;
+}
+
+export const MockDataTab: React.FC<MockDataTabProps> = ({ uiLang }) => {
+  const t = TRANSLATIONS[uiLang].data;
+  const tc = TRANSLATIONS[uiLang].common;
+
   const [language, setLanguage] = useState<LanguageMode>('th');
   const [countRaw, setCountRaw] = useState('3');
-  const [seed, setSeed] = useState('');
   const [includePrefix, setIncludePrefix] = useState(true);
   const [formatPhoneWithHyphen, setFormatPhoneWithHyphen] = useState(false);
   const [formatIdWithHyphen, setFormatIdWithHyphen] = useState(false);
@@ -56,14 +62,11 @@ export const MockDataTab: React.FC = () => {
   const [exactLenRaw, setExactLenRaw] = useState('120');
   const [minLenRaw, setMinLenRaw] = useState('50');
   const [maxLenRaw, setMaxLenRaw] = useState('120');
-  const [paragraphCountMode, setParagraphCountMode] = useState<CountMode>('codeUnits');
-  const [paragraphCutMode, setParagraphCutMode] = useState<CutMode>('strict');
 
   const [records, setRecords] = useState<GeneratedRecord[]>(() =>
     generateRecords({
       language: 'th',
       count: 3,
-      seed: 'qa-demo-1',
       includePrefix: true,
       formatPhoneWithHyphen: false,
       formatIdWithHyphen: false,
@@ -71,8 +74,6 @@ export const MockDataTab: React.FC = () => {
       paragraphExactLength: 120,
       paragraphMinLength: 50,
       paragraphMaxLength: 120,
-      paragraphCountMode: 'codeUnits',
-      paragraphCutMode: 'strict',
     })
   );
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +82,6 @@ export const MockDataTab: React.FC = () => {
   const buildConfig = (): DataGeneratorConfig => ({
     language,
     count: parseStrictInt(countRaw),
-    seed,
     includePrefix,
     formatPhoneWithHyphen,
     formatIdWithHyphen,
@@ -106,8 +106,6 @@ export const MockDataTab: React.FC = () => {
     paragraphExactLength: parseStrictInt(exactLenRaw),
     paragraphMinLength: parseStrictInt(minLenRaw),
     paragraphMaxLength: parseStrictInt(maxLenRaw),
-    paragraphCountMode,
-    paragraphCutMode,
   });
 
   const handleGenerate = (e?: React.FormEvent) => {
@@ -122,19 +120,18 @@ export const MockDataTab: React.FC = () => {
     setError(null);
     const next = generateRecords(config);
     setRecords(next);
-    setStatus(`Generated ${next.length} ${next.length === 1 ? 'record' : 'records'} (${language.toUpperCase()}).`);
+    setStatus(t.generatedStatus(next.length, language.toUpperCase()));
   };
 
   const handleCopyJson = async () => {
     if (records.length === 0) {
-      setError('No records to copy. Generate data first.');
+      setError(t.noRecordsCopy);
       return;
     }
     setError(null);
     const json = exportToJson(records);
     try {
       await navigator.clipboard.writeText(json);
-      setStatus(`Copied ${records.length} record(s) as JSON to clipboard.`);
     } catch {
       const ta = document.createElement('textarea');
       ta.value = json;
@@ -144,30 +141,30 @@ export const MockDataTab: React.FC = () => {
       ta.select();
       document.execCommand('copy');
       document.body.removeChild(ta);
-      setStatus(`Copied ${records.length} record(s) as JSON to clipboard.`);
     }
+    setStatus(t.copiedJsonStatus(records.length));
   };
 
   const handleExportJson = () => {
     if (records.length === 0) {
-      setError('No records to export. Generate data first.');
+      setError(t.noRecordsExport);
       return;
     }
     setError(null);
     const blob = new Blob([exportToJson(records)], { type: 'application/json;charset=utf-8' });
     triggerBlobDownload(blob, `mock-data-${language}-${records.length}.json`);
-    setStatus(`Exported ${records.length} record(s) to JSON.`);
+    setStatus(t.exportedJsonStatus(records.length));
   };
 
   const handleExportCsv = () => {
     if (records.length === 0) {
-      setError('No records to export. Generate data first.');
+      setError(t.noRecordsExport);
       return;
     }
     setError(null);
     const blob = new Blob([exportToCsv(records)], { type: 'text/csv;charset=utf-8' });
     triggerBlobDownload(blob, `mock-data-${language}-${records.length}.csv`);
-    setStatus(`Exported ${records.length} record(s) to CSV (UTF-8 BOM).`);
+    setStatus(t.exportedCsvStatus(records.length));
   };
 
   const copyField = async (label: string, value: string) => {
@@ -176,34 +173,34 @@ export const MockDataTab: React.FC = () => {
     } catch {
       // Fallback ignored in headless environments without clipboard permission
     }
-    setStatus(`Copied ${label}.`);
+    setStatus(t.copiedFieldStatus(label));
   };
 
   return (
     <div className="panel-grid" data-testid="panel-mock-data">
       <form className="card config-card" onSubmit={handleGenerate} noValidate>
         <div className="card-header">
-          <h2>Personal Data &amp; Paragraph Generator</h2>
-          <p>Synthetic Thai &amp; English profiles with valid Mod 11 National ID and exact length control.</p>
+          <h2 data-testid="data-heading">{t.heading}</h2>
+          <p>{t.desc}</p>
         </div>
 
         <div className="field-grid-2">
           <div className="field">
-            <label htmlFor="data-language">Language Mode</label>
+            <label htmlFor="data-language">{t.languageLabel}</label>
             <select
               id="data-language"
               data-testid="data-language-select"
               value={language}
               onChange={(e) => setLanguage(e.target.value as LanguageMode)}
             >
-              <option value="th">Thai (TH)</option>
-              <option value="en">English (EN)</option>
-              <option value="mixed">Mixed (TH + EN)</option>
+              <option value="th">{tc.langTh}</option>
+              <option value="en">{tc.langEn}</option>
+              <option value="mixed">{tc.langMixed}</option>
             </select>
           </div>
 
           <div className="field">
-            <label htmlFor="data-count">Records ({MIN_RECORDS}–{MAX_RECORDS})</label>
+            <label htmlFor="data-count">{t.recordsLabel(MIN_RECORDS, MAX_RECORDS)}</label>
             <input
               id="data-count"
               data-testid="data-count-input"
@@ -215,18 +212,6 @@ export const MockDataTab: React.FC = () => {
           </div>
         </div>
 
-        <div className="field">
-          <label htmlFor="data-seed">Random Seed (optional — reproducible results)</label>
-          <input
-            id="data-seed"
-            data-testid="data-seed-input"
-            type="text"
-            placeholder="e.g. sprint-12-regression"
-            value={seed}
-            onChange={(e) => setSeed(e.target.value)}
-          />
-        </div>
-
         <div className="toggle-group">
           <label className="checkbox-label">
             <input
@@ -235,7 +220,7 @@ export const MockDataTab: React.FC = () => {
               checked={includePrefix}
               onChange={(e) => setIncludePrefix(e.target.checked)}
             />
-            <span>Include Name Prefix (นาย/นาง/Mr./Ms.)</span>
+            <span>{t.includePrefix}</span>
           </label>
           <label className="checkbox-label">
             <input
@@ -244,7 +229,7 @@ export const MockDataTab: React.FC = () => {
               checked={formatPhoneWithHyphen}
               onChange={(e) => setFormatPhoneWithHyphen(e.target.checked)}
             />
-            <span>Format Phone with Hyphens (081-234-5678)</span>
+            <span>{t.phoneHyphen}</span>
           </label>
           <label className="checkbox-label">
             <input
@@ -253,12 +238,12 @@ export const MockDataTab: React.FC = () => {
               checked={formatIdWithHyphen}
               onChange={(e) => setFormatIdWithHyphen(e.target.checked)}
             />
-            <span>Format Thai ID with Hyphens</span>
+            <span>{t.idHyphen}</span>
           </label>
         </div>
 
         <div className="section-divider">
-          <h3>Field Length Controls (Min–Max)</h3>
+          <h3>{t.fieldLimitsHeading}</h3>
         </div>
 
         <div className="field-limits-list">
@@ -270,14 +255,14 @@ export const MockDataTab: React.FC = () => {
                 checked={fullNameLenEnabled}
                 onChange={(e) => setFullNameLenEnabled(e.target.checked)}
               />
-              <span>Full Name ({MIN_FULLNAME_CHARS}–{MAX_FULLNAME_CHARS})</span>
+              <span>{t.fullNameLabel(MIN_FULLNAME_CHARS, MAX_FULLNAME_CHARS)}</span>
             </label>
             <div className={`field-limit-inputs ${fullNameLenEnabled ? '' : 'disabled-section'}`}>
               <input
                 type="text"
                 inputMode="numeric"
                 aria-label="Full Name min length"
-                placeholder="Min"
+                placeholder={t.minPlaceholder}
                 data-testid="fullname-min-length"
                 disabled={!fullNameLenEnabled}
                 value={fullNameMinRaw}
@@ -288,7 +273,7 @@ export const MockDataTab: React.FC = () => {
                 type="text"
                 inputMode="numeric"
                 aria-label="Full Name max length"
-                placeholder="Max"
+                placeholder={t.maxPlaceholder}
                 data-testid="fullname-max-length"
                 disabled={!fullNameLenEnabled}
                 value={fullNameMaxRaw}
@@ -305,14 +290,14 @@ export const MockDataTab: React.FC = () => {
                 checked={emailLenEnabled}
                 onChange={(e) => setEmailLenEnabled(e.target.checked)}
               />
-              <span>Email ({MIN_EMAIL_CHARS}–{MAX_EMAIL_CHARS})</span>
+              <span>{t.emailLabel(MIN_EMAIL_CHARS, MAX_EMAIL_CHARS)}</span>
             </label>
             <div className={`field-limit-inputs ${emailLenEnabled ? '' : 'disabled-section'}`}>
               <input
                 type="text"
                 inputMode="numeric"
                 aria-label="Email min length"
-                placeholder="Min"
+                placeholder={t.minPlaceholder}
                 data-testid="email-min-length"
                 disabled={!emailLenEnabled}
                 value={emailMinRaw}
@@ -323,7 +308,7 @@ export const MockDataTab: React.FC = () => {
                 type="text"
                 inputMode="numeric"
                 aria-label="Email max length"
-                placeholder="Max"
+                placeholder={t.maxPlaceholder}
                 data-testid="email-max-length"
                 disabled={!emailLenEnabled}
                 value={emailMaxRaw}
@@ -340,14 +325,14 @@ export const MockDataTab: React.FC = () => {
                 checked={addressLenEnabled}
                 onChange={(e) => setAddressLenEnabled(e.target.checked)}
               />
-              <span>Address ({MIN_ADDRESS_CHARS}–{MAX_ADDRESS_CHARS})</span>
+              <span>{t.addressLabel(MIN_ADDRESS_CHARS, MAX_ADDRESS_CHARS)}</span>
             </label>
             <div className={`field-limit-inputs ${addressLenEnabled ? '' : 'disabled-section'}`}>
               <input
                 type="text"
                 inputMode="numeric"
                 aria-label="Address min length"
-                placeholder="Min"
+                placeholder={t.minPlaceholder}
                 data-testid="address-min-length"
                 disabled={!addressLenEnabled}
                 value={addressMinRaw}
@@ -358,7 +343,7 @@ export const MockDataTab: React.FC = () => {
                 type="text"
                 inputMode="numeric"
                 aria-label="Address max length"
-                placeholder="Max"
+                placeholder={t.maxPlaceholder}
                 data-testid="address-max-length"
                 disabled={!addressLenEnabled}
                 value={addressMaxRaw}
@@ -369,42 +354,27 @@ export const MockDataTab: React.FC = () => {
         </div>
 
         <div className="section-divider">
-          <h3>Paragraph Length Control</h3>
+          <h3>{t.paragraphHeading}</h3>
         </div>
 
         <div className="field-grid-2">
           <div className="field">
-            <label htmlFor="paragraph-length-mode">Length Mode</label>
+            <label htmlFor="paragraph-length-mode">{t.lengthModeLabel}</label>
             <select
               id="paragraph-length-mode"
               data-testid="paragraph-length-mode"
               value={paragraphLengthMode}
               onChange={(e) => setParagraphLengthMode(e.target.value as LengthMode)}
             >
-              <option value="exact">Exact Length</option>
-              <option value="range">Range (Min – Max)</option>
+              <option value="exact">{t.lengthExact}</option>
+              <option value="range">{t.lengthRange}</option>
             </select>
           </div>
 
-          <div className="field">
-            <label htmlFor="paragraph-count-mode">Character Counting</label>
-            <select
-              id="paragraph-count-mode"
-              data-testid="paragraph-count-mode"
-              value={paragraphCountMode}
-              onChange={(e) => setParagraphCountMode(e.target.value as CountMode)}
-            >
-              <option value="codeUnits">Code Units (String.length)</option>
-              <option value="graphemes">Visible Characters (Graphemes)</option>
-            </select>
-          </div>
-        </div>
-
-        {paragraphLengthMode === 'exact' ? (
-          <div className="field-grid-2">
+          {paragraphLengthMode === 'exact' && (
             <div className="field">
               <label htmlFor="paragraph-exact-length">
-                Exact Characters ({MIN_PARAGRAPH_CHARS}–{MAX_PARAGRAPH_CHARS.toLocaleString()})
+                {t.exactCharsLabel(MIN_PARAGRAPH_CHARS, MAX_PARAGRAPH_CHARS.toLocaleString())}
               </label>
               <input
                 id="paragraph-exact-length"
@@ -415,24 +385,13 @@ export const MockDataTab: React.FC = () => {
                 onChange={(e) => setExactLenRaw(e.target.value)}
               />
             </div>
+          )}
+        </div>
 
+        {paragraphLengthMode === 'range' && (
+          <div className="field-grid-2">
             <div className="field">
-              <label htmlFor="paragraph-cut-mode">Cutting Strategy</label>
-              <select
-                id="paragraph-cut-mode"
-                data-testid="paragraph-cut-mode"
-                value={paragraphCutMode}
-                onChange={(e) => setParagraphCutMode(e.target.value as CutMode)}
-              >
-                <option value="strict">Strict (Exact Cut)</option>
-                <option value="wordSafe">Word-Safe (Prefer Boundary)</option>
-              </select>
-            </div>
-          </div>
-        ) : (
-          <div className="field-grid-3">
-            <div className="field">
-              <label htmlFor="paragraph-min-length">Min Length</label>
+              <label htmlFor="paragraph-min-length">{t.minLenLabel}</label>
               <input
                 id="paragraph-min-length"
                 data-testid="paragraph-min-length"
@@ -443,7 +402,7 @@ export const MockDataTab: React.FC = () => {
               />
             </div>
             <div className="field">
-              <label htmlFor="paragraph-max-length">Max Length</label>
+              <label htmlFor="paragraph-max-length">{t.maxLenLabel}</label>
               <input
                 id="paragraph-max-length"
                 data-testid="paragraph-max-length"
@@ -453,20 +412,10 @@ export const MockDataTab: React.FC = () => {
                 onChange={(e) => setMaxLenRaw(e.target.value)}
               />
             </div>
-            <div className="field">
-              <label htmlFor="paragraph-cut-mode">Cutting Strategy</label>
-              <select
-                id="paragraph-cut-mode"
-                data-testid="paragraph-cut-mode"
-                value={paragraphCutMode}
-                onChange={(e) => setParagraphCutMode(e.target.value as CutMode)}
-              >
-                <option value="strict">Strict</option>
-                <option value="wordSafe">Word-Safe</option>
-              </select>
-            </div>
           </div>
         )}
+
+        <p className="helper-note" data-testid="paragraph-mode-note">{t.modeNote}</p>
 
         {error && (
           <div className="alert alert-error" role="alert" data-testid="data-error">
@@ -481,16 +430,16 @@ export const MockDataTab: React.FC = () => {
 
         <div className="button-row">
           <button type="submit" className="btn btn-primary" data-testid="btn-generate-data">
-            Generate Data
+            {t.btnGenerate}
           </button>
           <button type="button" className="btn btn-secondary" data-testid="btn-copy-json" onClick={handleCopyJson}>
-            Copy JSON
+            {t.btnCopyJson}
           </button>
           <button type="button" className="btn btn-secondary" data-testid="btn-export-json" onClick={handleExportJson}>
-            Export JSON
+            {t.btnExportJson}
           </button>
           <button type="button" className="btn btn-secondary" data-testid="btn-export-csv" onClick={handleExportCsv}>
-            Export CSV
+            {t.btnExportCsv}
           </button>
         </div>
       </form>
@@ -498,10 +447,10 @@ export const MockDataTab: React.FC = () => {
       <div className="card results-card">
         <div className="card-header row-between">
           <div>
-            <h2>Generated Records</h2>
-            <p>Click any field value to copy it directly.</p>
+            <h2>{t.resultsHeading}</h2>
+            <p>{t.resultsDesc}</p>
           </div>
-          <span className="badge">{records.length} record{records.length === 1 ? '' : 's'}</span>
+          <span className="badge">{t.recordBadge(records.length)}</span>
         </div>
 
         <div className="records-list" data-testid="data-results-list">
@@ -512,50 +461,50 @@ export const MockDataTab: React.FC = () => {
                 <span className="lang-pill">{rec.language.toUpperCase()}</span>
               </div>
               <div className="record-grid">
-                <button type="button" className="record-field" onClick={() => copyField('Full Name', rec.fullName)}>
+                <button type="button" className="record-field" onClick={() => copyField(t.fieldName, rec.fullName)}>
                   <div className="field-label-row">
-                    <span className="field-label">Full Name</span>
+                    <span className="field-label">{t.fieldName}</span>
                     <span className="char-badge" data-testid="data-record-name-length">
-                      {countChars(rec.fullName, paragraphCountMode)}
+                      {countVisibleChars(rec.fullName)}
                     </span>
                   </div>
                   <span className="field-value" data-testid="data-record-name">{rec.fullName}</span>
                 </button>
-                <button type="button" className="record-field" onClick={() => copyField('Phone', rec.phone)}>
-                  <span className="field-label">Phone</span>
+                <button type="button" className="record-field" onClick={() => copyField(t.fieldPhone, rec.phone)}>
+                  <span className="field-label">{t.fieldPhone}</span>
                   <span className="field-value mono" data-testid="data-record-phone">{rec.phone}</span>
                 </button>
-                <button type="button" className="record-field" onClick={() => copyField('Thai ID', rec.thaiId)}>
-                  <span className="field-label">Thai National ID (Mod 11)</span>
+                <button type="button" className="record-field" onClick={() => copyField(t.fieldThaiId, rec.thaiId)}>
+                  <span className="field-label">{t.fieldThaiId}</span>
                   <span className="field-value mono" data-testid="data-record-thai-id">{rec.thaiId}</span>
                 </button>
-                <button type="button" className="record-field" onClick={() => copyField('Email', rec.email)}>
+                <button type="button" className="record-field" onClick={() => copyField(t.fieldEmail, rec.email)}>
                   <div className="field-label-row">
-                    <span className="field-label">Email</span>
+                    <span className="field-label">{t.fieldEmail}</span>
                     <span className="char-badge" data-testid="data-record-email-length">
                       {rec.email.length}
                     </span>
                   </div>
                   <span className="field-value mono" data-testid="data-record-email">{rec.email}</span>
                 </button>
-                <button type="button" className="record-field" onClick={() => copyField('Birth Date', rec.birthDate)}>
-                  <span className="field-label">Birth Date</span>
+                <button type="button" className="record-field" onClick={() => copyField(t.fieldBirthDate, rec.birthDate)}>
+                  <span className="field-label">{t.fieldBirthDate}</span>
                   <span className="field-value mono" data-testid="data-record-birthdate">{rec.birthDate}</span>
                 </button>
-                <button type="button" className="record-field record-span-2" onClick={() => copyField('Address', rec.address)}>
+                <button type="button" className="record-field record-span-2" onClick={() => copyField(t.fieldAddress, rec.address)}>
                   <div className="field-label-row">
-                    <span className="field-label">Address</span>
+                    <span className="field-label">{t.fieldAddress}</span>
                     <span className="char-badge" data-testid="data-record-address-length">
-                      {countChars(rec.address, paragraphCountMode)}
+                      {countVisibleChars(rec.address)}
                     </span>
                   </div>
                   <span className="field-value" data-testid="data-record-address">{rec.address}</span>
                 </button>
-                <button type="button" className="record-field record-span-2" onClick={() => copyField('Paragraph', rec.paragraph)}>
+                <button type="button" className="record-field record-span-2" onClick={() => copyField(t.fieldParagraph, rec.paragraph)}>
                   <div className="field-label-row">
-                    <span className="field-label">Paragraph</span>
+                    <span className="field-label">{t.fieldParagraph}</span>
                     <span className="char-badge" data-testid="data-record-char-count">
-                      Code Units: {rec.paragraphCodeUnits} | Graphemes: {rec.paragraphGraphemes}
+                      {t.charsBadge(rec.paragraphLength)}
                     </span>
                   </div>
                   <span className="field-value paragraph-text" data-testid="data-record-paragraph">

@@ -2,14 +2,16 @@
 
 A 100% client-side **React + TypeScript + Vite** web application built for Software Testers and QA Engineers to generate realistic bilingual (**Thai / English / Mixed**) test data, mock images, and mock documents with exact byte-size control up to **150 MB**.
 
-## Features (3 Clean Tabs)
+## Features (3 Clean Tabs + UI i18n + Light/Dark Theme)
+
+- **Header Controls**: Instant **UI Language Switcher (EN / ไทย)** and **Light / Dark Theme Toggle**, both persisted in `localStorage`.
 
 1. **Mock Data**
    - Realistic Thai & English names, prefixes, matched addresses (subdistrict / district / province / postal code), mobile numbers, emails, birth dates, and paragraphs.
    - **Valid Thai National ID (13 digits)** passing **Mod 11** checksum validation.
    - **Field Length Controls (Min–Max)**: Optional character length bounds for **Full Name** (`2–500`), **Email** (`6–254`, valid RFC format), and **Address** (`5–1,000`).
-   - **Paragraph Length Control**: Exact length or Min–Max range, `String.length` (Code Units) vs Visible Characters (Graphemes via `Intl.Segmenter`), Strict or Word-Safe cutting.
-   - Deterministic **Random Seed**, batch generation (`1–1,000` records), Copy JSON, Export JSON, Export CSV (UTF-8 BOM).
+   - **Paragraph Length Control**: Exact length or Min–Max range, measured in **Visible Characters (Graphemes)** via `Intl.Segmenter` with **Word-Safe** cutting.
+   - Batch generation (`1–1,000` records), Copy JSON, Export JSON, Export CSV (UTF-8 BOM).
 
 2. **Mock Image**
    - Custom resolution (`1–8,192 px`, e.g., `600×600`) with quick presets (`256×256`, `600×600`, `1280×720`, `1920×1080`).

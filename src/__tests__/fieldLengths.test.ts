@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateRecords, validateDataConfig } from '../utils/dataGenerator';
-import { countChars } from '../utils/textLength';
+import { createRng } from '../utils/prng';
+import { countVisibleChars } from '../utils/textLength';
 
 const EMAIL_RE = /^[a-z0-9]+([._-]?[a-z0-9]+)*@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
@@ -8,7 +9,6 @@ function baseConfig(overrides = {}) {
   return {
     language: 'th' as const,
     count: 10,
-    seed: 'field-len-seed',
     includePrefix: true,
     formatPhoneWithHyphen: false,
     formatIdWithHyphen: false,
@@ -16,14 +16,12 @@ function baseConfig(overrides = {}) {
     paragraphExactLength: 50,
     paragraphMinLength: 30,
     paragraphMaxLength: 80,
-    paragraphCountMode: 'codeUnits' as const,
-    paragraphCutMode: 'strict' as const,
     ...overrides,
   };
 }
 
-describe('Field Length Controls (Full Name, Email, Address)', () => {
-  it('enforces Min–Max lengths across TH, EN, and Mixed with valid email format', () => {
+describe('Field Length Controls (Full Name, Email, Address — Visible Characters)', () => {
+  it('enforces Min–Max visible lengths across TH, EN, and Mixed with valid email format', () => {
     for (const language of ['th', 'en', 'mixed'] as const) {
       const recs = generateRecords(
         baseConfig({
@@ -34,18 +32,19 @@ describe('Field Length Controls (Full Name, Email, Address)', () => {
             email: { enabled: true, min: 10, max: 60 },
             address: { enabled: true, min: 20, max: 120 },
           },
-        })
+        }),
+        createRng(`fl-${language}`)
       );
 
       for (const r of recs) {
-        expect(r.fullName.length).toBeGreaterThanOrEqual(5);
-        expect(r.fullName.length).toBeLessThanOrEqual(50);
+        expect(countVisibleChars(r.fullName)).toBeGreaterThanOrEqual(5);
+        expect(countVisibleChars(r.fullName)).toBeLessThanOrEqual(50);
         expect(r.email.length).toBeGreaterThanOrEqual(10);
         expect(r.email.length).toBeLessThanOrEqual(60);
         expect(r.email).toMatch(EMAIL_RE);
         expect(r.email.split('@')[0].length).toBeLessThanOrEqual(64);
-        expect(r.address.length).toBeGreaterThanOrEqual(20);
-        expect(r.address.length).toBeLessThanOrEqual(120);
+        expect(countVisibleChars(r.address)).toBeGreaterThanOrEqual(20);
+        expect(countVisibleChars(r.address)).toBeLessThanOrEqual(120);
       }
     }
   });
@@ -60,7 +59,8 @@ describe('Field Length Controls (Full Name, Email, Address)', () => {
             email: { enabled: true, min: emailLen, max: emailLen },
             address: { enabled: false, min: 20, max: 120 },
           },
-        })
+        }),
+        createRng(`em-${emailLen}`)
       );
       for (const r of recs) {
         expect(r.email.length).toBe(emailLen);
@@ -73,17 +73,17 @@ describe('Field Length Controls (Full Name, Email, Address)', () => {
       baseConfig({
         language: 'th',
         count: 5,
-        paragraphCountMode: 'graphemes',
         fieldLengthControls: {
           fullName: { enabled: true, min: 15, max: 15 },
           email: { enabled: false, min: 10, max: 60 },
           address: { enabled: true, min: 45, max: 45 },
         },
-      })
+      }),
+      createRng('grapheme-exact')
     );
     for (const r of graphemeRecs) {
-      expect(countChars(r.fullName, 'graphemes')).toBe(15);
-      expect(countChars(r.address, 'graphemes')).toBe(45);
+      expect(countVisibleChars(r.fullName)).toBe(15);
+      expect(countVisibleChars(r.address)).toBe(45);
     }
   });
 

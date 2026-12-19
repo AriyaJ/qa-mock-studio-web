@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MAX_FILE_SIZE_MB, MAX_IMAGE_DIM, MIN_IMAGE_DIM } from '../constants';
-import { ImageFormat, ImageGeneratorConfig, ImageStyle, SizeUnit } from '../types';
+import { TRANSLATIONS } from '../i18n/translations';
+import { ImageFormat, ImageGeneratorConfig, ImageStyle, SizeUnit, UiLang } from '../types';
 import { formatBytes } from '../utils/bytePadding';
 import { triggerBlobDownload } from '../utils/download';
 import { generateMockImage, validateImageConfig } from '../utils/imageGenerator';
@@ -13,7 +14,14 @@ function parseStrictInt(raw: string): number {
 
 const COLOR_SWATCHES = ['#2563eb', '#0f766e', '#7c3aed', '#db2777', '#ea580c', '#1e293b'];
 
-export const MockImageTab: React.FC = () => {
+interface MockImageTabProps {
+  uiLang: UiLang;
+}
+
+export const MockImageTab: React.FC<MockImageTabProps> = ({ uiLang }) => {
+  const t = TRANSLATIONS[uiLang].image;
+  const tc = TRANSLATIONS[uiLang].common;
+
   const [widthRaw, setWidthRaw] = useState('600');
   const [heightRaw, setHeightRaw] = useState('600');
   const [format, setFormat] = useState<ImageFormat>('png');
@@ -26,7 +34,7 @@ export const MockImageTab: React.FC = () => {
   const [targetSizeUnit, setTargetSizeUnit] = useState<SizeUnit>('KB');
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [infoText, setInfoText] = useState<string>('Ready — configure dimensions and click Preview or Download.');
+  const [infoText, setInfoText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,7 +94,6 @@ export const MockImageTab: React.FC = () => {
     setError(null);
     setBusy(true);
     try {
-      // Avoid holding a 150 MB preview blob in an <img> tag during preview; preview visual with base image
       const previewConfig =
         enableTargetSize && config.targetSizeUnit === 'MB' && Number(config.targetSizeValue) > 10
           ? { ...config, enableTargetSize: false }
@@ -95,10 +102,10 @@ export const MockImageTab: React.FC = () => {
       updatePreviewUrl(result.blob);
       const sizeNote =
         previewConfig !== config
-          ? `Target download size: ${config.targetSizeValue} ${config.targetSizeUnit} (preview unpadded for speed)`
+          ? t.targetNote(config.targetSizeValue, config.targetSizeUnit)
           : `${result.bytes.toLocaleString()} bytes (${formatBytes(result.bytes)})`;
       setInfoText(`${result.width} × ${result.height} px • ${result.format.toUpperCase()} • ${sizeNote}`);
-      setStatus('Preview updated.');
+      setStatus(t.previewUpdated);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate image preview.');
     } finally {
@@ -126,9 +133,7 @@ export const MockImageTab: React.FC = () => {
         `${result.width} × ${result.height} px • ${result.format.toUpperCase()} • ${result.bytes.toLocaleString()} bytes (${formatBytes(result.bytes)})`
       );
       triggerBlobDownload(result.blob, result.filename);
-      setStatus(
-        `Downloaded ${result.filename} (${result.bytes.toLocaleString()} bytes / ${formatBytes(result.bytes)}).`
-      );
+      setStatus(t.downloadedStatus(result.filename, result.bytes.toLocaleString(), formatBytes(result.bytes)));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate image file.');
     } finally {
@@ -140,13 +145,13 @@ export const MockImageTab: React.FC = () => {
     <div className="panel-grid" data-testid="panel-mock-image">
       <form className="card config-card" onSubmit={handleDownload} noValidate>
         <div className="card-header">
-          <h2>Mock Image Generator</h2>
-          <p>Custom pixel resolution, format, visual style, and exact target file size up to {MAX_FILE_SIZE_MB} MB.</p>
+          <h2 data-testid="image-heading">{t.heading}</h2>
+          <p>{t.desc(MAX_FILE_SIZE_MB)}</p>
         </div>
 
         <div className="field-grid-2">
           <div className="field">
-            <label htmlFor="img-width">Width (px, {MIN_IMAGE_DIM}–{MAX_IMAGE_DIM})</label>
+            <label htmlFor="img-width">{t.widthLabel(MIN_IMAGE_DIM, MAX_IMAGE_DIM)}</label>
             <input
               id="img-width"
               data-testid="img-width-input"
@@ -157,7 +162,7 @@ export const MockImageTab: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label htmlFor="img-height">Height (px, {MIN_IMAGE_DIM}–{MAX_IMAGE_DIM})</label>
+            <label htmlFor="img-height">{t.heightLabel(MIN_IMAGE_DIM, MAX_IMAGE_DIM)}</label>
             <input
               id="img-height"
               data-testid="img-height-input"
@@ -170,7 +175,7 @@ export const MockImageTab: React.FC = () => {
         </div>
 
         <div className="preset-row">
-          <span className="preset-label">Presets:</span>
+          <span className="preset-label">{t.presetsLabel}</span>
           <button type="button" className="chip" data-testid="img-preset-256" onClick={() => applyDimPreset(256, 256)}>
             256×256
           </button>
@@ -187,7 +192,7 @@ export const MockImageTab: React.FC = () => {
 
         <div className="field-grid-2">
           <div className="field">
-            <label htmlFor="img-format">Image Format</label>
+            <label htmlFor="img-format">{t.formatLabel}</label>
             <select
               id="img-format"
               data-testid="img-format-select"
@@ -201,34 +206,34 @@ export const MockImageTab: React.FC = () => {
             </select>
           </div>
           <div className="field">
-            <label htmlFor="img-style">Visual Style</label>
+            <label htmlFor="img-style">{t.styleLabel}</label>
             <select
               id="img-style"
               data-testid="img-style-select"
               value={style}
               onChange={(e) => setStyle(e.target.value as ImageStyle)}
             >
-              <option value="placeholder">Solid Gradient + Size Label</option>
-              <option value="pattern">Diagonal Pattern Overlay</option>
-              <option value="avatar">Avatar Circle / Initials</option>
+              <option value="placeholder">{t.stylePlaceholder}</option>
+              <option value="pattern">{t.stylePattern}</option>
+              <option value="avatar">{t.styleAvatar}</option>
             </select>
           </div>
         </div>
 
         <div className="field-grid-2">
           <div className="field">
-            <label htmlFor="img-text">Overlay Text (optional, TH/EN)</label>
+            <label htmlFor="img-text">{t.overlayTextLabel}</label>
             <input
               id="img-text"
               data-testid="img-text-input"
               type="text"
-              placeholder="Defaults to width × height"
+              placeholder={t.overlayPlaceholder}
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
           </div>
           <div className="field">
-            <label htmlFor="img-bg">Background Color</label>
+            <label htmlFor="img-bg">{t.bgColorLabel}</label>
             <div className="color-picker-row">
               <input
                 id="img-bg"
@@ -254,7 +259,7 @@ export const MockImageTab: React.FC = () => {
         </div>
 
         <div className="section-divider">
-          <h3>Target File Size (Max {MAX_FILE_SIZE_MB} MB)</h3>
+          <h3>{tc.targetSizeHeading(MAX_FILE_SIZE_MB)}</h3>
         </div>
 
         <label className="checkbox-label">
@@ -264,12 +269,12 @@ export const MockImageTab: React.FC = () => {
             checked={enableTargetSize}
             onChange={(e) => setEnableTargetSize(e.target.checked)}
           />
-          <span>Enforce Exact Target File Size (valid metadata padding, image remains viewable)</span>
+          <span>{t.enableSizeLabel}</span>
         </label>
 
         <div className={`field-grid-2 ${enableTargetSize ? '' : 'disabled-section'}`}>
           <div className="field">
-            <label htmlFor="img-size-value">Size Value</label>
+            <label htmlFor="img-size-value">{tc.sizeValueLabel}</label>
             <input
               id="img-size-value"
               data-testid="img-size-value"
@@ -281,7 +286,7 @@ export const MockImageTab: React.FC = () => {
             />
           </div>
           <div className="field">
-            <label htmlFor="img-size-unit">Unit</label>
+            <label htmlFor="img-size-unit">{tc.unitLabel}</label>
             <select
               id="img-size-unit"
               data-testid="img-size-unit"
@@ -289,14 +294,14 @@ export const MockImageTab: React.FC = () => {
               disabled={!enableTargetSize}
               onChange={(e) => setTargetSizeUnit(e.target.value as SizeUnit)}
             >
-              <option value="KB">KB (1,024 B)</option>
-              <option value="MB">MB (1,048,576 B)</option>
+              <option value="KB">{tc.sizeKb}</option>
+              <option value="MB">{tc.sizeMb}</option>
             </select>
           </div>
         </div>
 
         <div className="preset-row">
-          <span className="preset-label">Size Presets:</span>
+          <span className="preset-label">{tc.sizePresetsLabel}</span>
           <button type="button" className="chip" data-testid="img-size-preset-500kb" onClick={() => applySizePreset('500', 'KB')}>
             500 KB
           </button>
@@ -304,7 +309,7 @@ export const MockImageTab: React.FC = () => {
             1 MB
           </button>
           <button type="button" className="chip" data-testid="img-size-preset-150mb" onClick={() => applySizePreset('150', 'MB')}>
-            150 MB (Max)
+            {t.sizePresetMax(MAX_FILE_SIZE_MB)}
           </button>
         </div>
 
@@ -321,18 +326,18 @@ export const MockImageTab: React.FC = () => {
 
         <div className="button-row">
           <button type="button" className="btn btn-secondary" data-testid="btn-preview-image" onClick={handlePreview} disabled={busy}>
-            Preview Image
+            {t.btnPreview}
           </button>
           <button type="submit" className="btn btn-primary" data-testid="btn-download-image" disabled={busy}>
-            {busy ? 'Generating…' : 'Generate & Download'}
+            {busy ? t.btnBusy : t.btnDownload}
           </button>
         </div>
       </form>
 
       <div className="card preview-card">
         <div className="card-header">
-          <h2>Image Preview</h2>
-          <p data-testid="img-info">{infoText}</p>
+          <h2>{t.previewHeading}</h2>
+          <p data-testid="img-info">{infoText ?? t.previewReady}</p>
         </div>
         <div className="preview-stage">
           {previewUrl ? (
@@ -340,7 +345,7 @@ export const MockImageTab: React.FC = () => {
           ) : (
             <div className="preview-placeholder">
               <div className="preview-dim-badge">{widthRaw || '?'} × {heightRaw || '?'} px</div>
-              <span>Click &ldquo;Preview Image&rdquo; or &ldquo;Generate &amp; Download&rdquo;</span>
+              <span>{t.previewHint}</span>
             </div>
           )}
         </div>
