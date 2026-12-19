@@ -9,6 +9,18 @@ export type FileType = 'pdf' | 'xlsx' | 'docx';
 export type PdfContentMode = 'paragraphs' | 'table';
 export type TabKey = 'data' | 'image' | 'file';
 
+export interface FieldLengthLimit {
+  enabled: boolean;
+  min: number;
+  max: number;
+}
+
+export interface FieldLengthControls {
+  fullName: FieldLengthLimit;
+  email: FieldLengthLimit;
+  address: FieldLengthLimit;
+}
+
 export interface DataGeneratorConfig {
   language: LanguageMode;
   count: number;
@@ -16,6 +28,7 @@ export interface DataGeneratorConfig {
   includePrefix: boolean;
   formatPhoneWithHyphen: boolean;
   formatIdWithHyphen: boolean;
+  fieldLengthControls?: FieldLengthControls;
   paragraphLengthMode: LengthMode;
   paragraphExactLength: number;
   paragraphMinLength: number;

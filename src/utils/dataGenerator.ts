@@ -1,6 +1,12 @@
 import {
+  MAX_ADDRESS_CHARS,
+  MAX_EMAIL_CHARS,
+  MAX_FULLNAME_CHARS,
   MAX_PARAGRAPH_CHARS,
   MAX_RECORDS,
+  MIN_ADDRESS_CHARS,
+  MIN_EMAIL_CHARS,
+  MIN_FULLNAME_CHARS,
   MIN_PARAGRAPH_CHARS,
   MIN_RECORDS,
 } from '../constants';
@@ -19,9 +25,9 @@ import {
   THAI_SOIS,
   THAI_SURNAMES,
 } from '../data/thaiData';
-import { DataGeneratorConfig, GeneratedRecord } from '../types';
+import { CountMode, DataGeneratorConfig, FieldLengthLimit, GeneratedRecord } from '../types';
 import { createRng, pickRandom, randomInt, RngFn } from './prng';
-import { countChars, generateTextWithLength } from './textLength';
+import { countChars, generateTextWithLength, splitGraphemes } from './textLength';
 import { generateThaiId } from './thaiId';
 
 const THAI_PHONE_PREFIXES = ['06', '08', '09'] as const;
@@ -47,9 +53,37 @@ export function generateBirthDate(rng: RngFn): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+function validateFieldLimit(
+  label: string,
+  limit: FieldLengthLimit,
+  minBound: number,
+  maxBound: number
+): string | null {
+  if (!limit.enabled) return null;
+  if (!Number.isInteger(limit.min) || limit.min < minBound || limit.min > maxBound) {
+    return `${label} minimum length must be an integer between ${minBound} and ${maxBound}.`;
+  }
+  if (!Number.isInteger(limit.max) || limit.max < minBound || limit.max > maxBound) {
+    return `${label} maximum length must be an integer between ${minBound} and ${maxBound}.`;
+  }
+  if (limit.min > limit.max) {
+    return `${label} minimum length cannot be greater than maximum length.`;
+  }
+  return null;
+}
+
 export function validateDataConfig(config: DataGeneratorConfig): string | null {
   if (!Number.isInteger(config.count) || config.count < MIN_RECORDS || config.count > MAX_RECORDS) {
     return `Record count must be an integer between ${MIN_RECORDS} and ${MAX_RECORDS}.`;
+  }
+  if (config.fieldLengthControls) {
+    const fl = config.fieldLengthControls;
+    const nameErr = validateFieldLimit('Full Name', fl.fullName, MIN_FULLNAME_CHARS, MAX_FULLNAME_CHARS);
+    if (nameErr) return nameErr;
+    const emailErr = validateFieldLimit('Email', fl.email, MIN_EMAIL_CHARS, MAX_EMAIL_CHARS);
+    if (emailErr) return emailErr;
+    const addrErr = validateFieldLimit('Address', fl.address, MIN_ADDRESS_CHARS, MAX_ADDRESS_CHARS);
+    if (addrErr) return addrErr;
   }
   if (config.paragraphLengthMode === 'exact') {
     if (
@@ -79,6 +113,132 @@ export function validateDataConfig(config: DataGeneratorConfig): string | null {
     }
   }
   return null;
+}
+
+function sliceSafe(
+  text: string,
+  targetLen: number,
+  mode: CountMode,
+  fallbackChar: string
+): string {
+  if (mode === 'graphemes') {
+    const parts = splitGraphemes(text).slice(0, targetLen);
+    if (parts.length > 0 && /^\s$/.test(parts[parts.length - 1])) {
+      parts[parts.length - 1] = fallbackChar;
+    }
+    return parts.join('');
+  }
+  let sliced = text.slice(0, targetLen);
+  if (sliced.length > 0 && /\s/.test(sliced[sliced.length - 1])) {
+    sliced = sliced.slice(0, -1) + fallbackChar;
+  }
+  return sliced;
+}
+
+function fitFullNameToLength(
+  baseName: string,
+  recLang: 'th' | 'en',
+  minLen: number,
+  maxLen: number,
+  mode: CountMode,
+  rng: RngFn
+): string {
+  const cur = countChars(baseName, mode);
+  if (cur >= minLen && cur <= maxLen) return baseName;
+  const target = randomInt(rng, minLen, maxLen);
+  let buf = baseName;
+  while (countChars(buf, mode) < target) {
+    const extra =
+      recLang === 'th'
+        ? pickRandom(rng, THAI_SURNAMES)
+        : pickRandom(rng, ENGLISH_SURNAMES);
+    buf = `${buf} ${extra}`;
+  }
+  return sliceSafe(buf, target, mode, recLang === 'th' ? 'ก' : 'a');
+}
+
+function buildLabelChunk(length: number, rng: RngFn): string {
+  const words = ['qa', 'test', 'dev', 'sub', 'mail', 'mock', 'node', 'team', 'data', 'app'];
+  let out = '';
+  while (out.length < length) {
+    out += out.length + 3 <= length ? pickRandom(rng, words) : String(randomInt(rng, 0, 9));
+  }
+  return out.slice(0, length);
+}
+
+function fitEmailToLength(
+  baseEmail: string,
+  baseLocal: string,
+  minLen: number,
+  maxLen: number,
+  rng: RngFn
+): string {
+  if (baseEmail.length >= minLen && baseEmail.length <= maxLen) return baseEmail;
+  const target = randomInt(rng, minLen, maxLen);
+  const domains = ['example.com', 'qa-test.dev', 'mockmail.org', 'testdemo.net'] as const;
+  let domain: string = target < 15 ? 'a.co' : pickRandom(rng, domains);
+
+  // Keep RFC local-part strictly within [1, 64] by adding subdomains when needed
+  if (target - 1 - domain.length > 64) {
+    const targetLocal = 40;
+    let rem = target - 1 - targetLocal - domain.length;
+    const labels: string[] = [];
+    while (rem > 0) {
+      if (rem <= 20) {
+        labels.push(buildLabelChunk(rem - 1, rng));
+        rem = 0;
+      } else if (rem === 21) {
+        labels.push(buildLabelChunk(9, rng));
+        rem -= 10;
+      } else {
+        labels.push(buildLabelChunk(12, rng));
+        rem -= 13;
+      }
+    }
+    domain = `${labels.join('.')}.${domain}`;
+  }
+
+  const localLen = target - 1 - domain.length;
+  let local = baseLocal.toLowerCase().replace(/[^a-z0-9.]/g, '').replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '');
+  if (!local) local = 'u';
+
+  const fillers = ['qa', 'test', 'user', 'mock', 'dev', 'data', 'team'];
+  while (local.length < localLen) {
+    const rem = localLen - local.length;
+    if (rem === 1) {
+      local += String(randomInt(rng, 1, 9));
+    } else if (rem <= 3) {
+      local += String(randomInt(rng, 0, 9));
+    } else {
+      local += `.${pickRandom(rng, fillers)}`;
+    }
+  }
+  local = local.slice(0, localLen);
+  if (!/[a-z0-9]/.test(local[0])) local = `u${local.slice(1)}`;
+  if (!/[a-z0-9]/.test(local[local.length - 1])) local = `${local.slice(0, -1)}1`;
+  return `${local}@${domain}`;
+}
+
+function fitAddressToLength(
+  baseAddress: string,
+  recLang: 'th' | 'en',
+  minLen: number,
+  maxLen: number,
+  mode: CountMode,
+  rng: RngFn
+): string {
+  const cur = countChars(baseAddress, mode);
+  if (cur >= minLen && cur <= maxLen) return baseAddress;
+  const target = randomInt(rng, minLen, maxLen);
+  let buf = baseAddress;
+  while (countChars(buf, mode) < target) {
+    const ext =
+      recLang === 'th'
+        ? ` อาคาร${pickRandom(rng, THAI_ROADS)} ชั้น ${randomInt(rng, 1, 35)} ห้อง ${randomInt(rng, 100, 999)}`
+        : `, Suite ${randomInt(rng, 100, 999)}, Floor ${randomInt(rng, 1, 30)}, ${pickRandom(rng, ENGLISH_STREETS)}`;
+    buf += ext;
+  }
+  return sliceSafe(buf, target, mode, recLang === 'th' ? 'ก' : 'a');
 }
 
 function generateSingleRecord(
@@ -138,10 +298,35 @@ function generateSingleRecord(
   }
 
   const domains = ['example.com', 'qa-test.dev', 'mockmail.org', 'testdemo.net'] as const;
-  const email = `${emailLocal}@${pickRandom(rng, domains)}`;
+  let email = `${emailLocal}@${pickRandom(rng, domains)}`;
   const phone = generateThaiPhone(rng, config.formatPhoneWithHyphen);
   const thaiId = generateThaiId(rng, config.formatIdWithHyphen);
   const birthDate = generateBirthDate(rng);
+
+  const fl = config.fieldLengthControls;
+  if (fl?.fullName.enabled) {
+    fullName = fitFullNameToLength(
+      fullName,
+      recLang,
+      fl.fullName.min,
+      fl.fullName.max,
+      config.paragraphCountMode,
+      rng
+    );
+  }
+  if (fl?.email.enabled) {
+    email = fitEmailToLength(email, emailLocal, fl.email.min, fl.email.max, rng);
+  }
+  if (fl?.address.enabled) {
+    address = fitAddressToLength(
+      address,
+      recLang,
+      fl.address.min,
+      fl.address.max,
+      config.paragraphCountMode,
+      rng
+    );
+  }
 
   const paragraph = generateTextWithLength({
     language: config.language === 'mixed' ? 'mixed' : recLang,

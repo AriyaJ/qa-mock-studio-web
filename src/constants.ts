@@ -18,3 +18,12 @@ export const MAX_RECORDS = 1000;
 
 export const MIN_PARAGRAPH_CHARS = 1;
 export const MAX_PARAGRAPH_CHARS = 50000;
+
+export const MIN_FULLNAME_CHARS = 2;
+export const MAX_FULLNAME_CHARS = 500;
+
+export const MIN_EMAIL_CHARS = 6;
+export const MAX_EMAIL_CHARS = 254;
+
+export const MIN_ADDRESS_CHARS = 5;
+export const MAX_ADDRESS_CHARS = 1000;

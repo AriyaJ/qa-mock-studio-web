@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import {
+  MAX_ADDRESS_CHARS,
+  MAX_EMAIL_CHARS,
+  MAX_FULLNAME_CHARS,
   MAX_PARAGRAPH_CHARS,
   MAX_RECORDS,
+  MIN_ADDRESS_CHARS,
+  MIN_EMAIL_CHARS,
+  MIN_FULLNAME_CHARS,
   MIN_PARAGRAPH_CHARS,
   MIN_RECORDS,
 } from '../constants';
@@ -20,6 +26,7 @@ import {
   validateDataConfig,
 } from '../utils/dataGenerator';
 import { triggerBlobDownload } from '../utils/download';
+import { countChars } from '../utils/textLength';
 
 function parseStrictInt(raw: string): number {
   const trimmed = raw.trim();
@@ -34,6 +41,16 @@ export const MockDataTab: React.FC = () => {
   const [includePrefix, setIncludePrefix] = useState(true);
   const [formatPhoneWithHyphen, setFormatPhoneWithHyphen] = useState(false);
   const [formatIdWithHyphen, setFormatIdWithHyphen] = useState(false);
+
+  const [fullNameLenEnabled, setFullNameLenEnabled] = useState(false);
+  const [fullNameMinRaw, setFullNameMinRaw] = useState('5');
+  const [fullNameMaxRaw, setFullNameMaxRaw] = useState('50');
+  const [emailLenEnabled, setEmailLenEnabled] = useState(false);
+  const [emailMinRaw, setEmailMinRaw] = useState('10');
+  const [emailMaxRaw, setEmailMaxRaw] = useState('60');
+  const [addressLenEnabled, setAddressLenEnabled] = useState(false);
+  const [addressMinRaw, setAddressMinRaw] = useState('20');
+  const [addressMaxRaw, setAddressMaxRaw] = useState('120');
 
   const [paragraphLengthMode, setParagraphLengthMode] = useState<LengthMode>('exact');
   const [exactLenRaw, setExactLenRaw] = useState('120');
@@ -68,6 +85,23 @@ export const MockDataTab: React.FC = () => {
     includePrefix,
     formatPhoneWithHyphen,
     formatIdWithHyphen,
+    fieldLengthControls: {
+      fullName: {
+        enabled: fullNameLenEnabled,
+        min: parseStrictInt(fullNameMinRaw),
+        max: parseStrictInt(fullNameMaxRaw),
+      },
+      email: {
+        enabled: emailLenEnabled,
+        min: parseStrictInt(emailMinRaw),
+        max: parseStrictInt(emailMaxRaw),
+      },
+      address: {
+        enabled: addressLenEnabled,
+        min: parseStrictInt(addressMinRaw),
+        max: parseStrictInt(addressMaxRaw),
+      },
+    },
     paragraphLengthMode,
     paragraphExactLength: parseStrictInt(exactLenRaw),
     paragraphMinLength: parseStrictInt(minLenRaw),
@@ -224,6 +258,117 @@ export const MockDataTab: React.FC = () => {
         </div>
 
         <div className="section-divider">
+          <h3>Field Length Controls (Min–Max)</h3>
+        </div>
+
+        <div className="field-limits-list">
+          <div className="field-limit-row">
+            <label className="checkbox-label field-limit-toggle">
+              <input
+                type="checkbox"
+                data-testid="fullname-length-enable"
+                checked={fullNameLenEnabled}
+                onChange={(e) => setFullNameLenEnabled(e.target.checked)}
+              />
+              <span>Full Name ({MIN_FULLNAME_CHARS}–{MAX_FULLNAME_CHARS})</span>
+            </label>
+            <div className={`field-limit-inputs ${fullNameLenEnabled ? '' : 'disabled-section'}`}>
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Full Name min length"
+                placeholder="Min"
+                data-testid="fullname-min-length"
+                disabled={!fullNameLenEnabled}
+                value={fullNameMinRaw}
+                onChange={(e) => setFullNameMinRaw(e.target.value)}
+              />
+              <span className="range-sep">–</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Full Name max length"
+                placeholder="Max"
+                data-testid="fullname-max-length"
+                disabled={!fullNameLenEnabled}
+                value={fullNameMaxRaw}
+                onChange={(e) => setFullNameMaxRaw(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="field-limit-row">
+            <label className="checkbox-label field-limit-toggle">
+              <input
+                type="checkbox"
+                data-testid="email-length-enable"
+                checked={emailLenEnabled}
+                onChange={(e) => setEmailLenEnabled(e.target.checked)}
+              />
+              <span>Email ({MIN_EMAIL_CHARS}–{MAX_EMAIL_CHARS})</span>
+            </label>
+            <div className={`field-limit-inputs ${emailLenEnabled ? '' : 'disabled-section'}`}>
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Email min length"
+                placeholder="Min"
+                data-testid="email-min-length"
+                disabled={!emailLenEnabled}
+                value={emailMinRaw}
+                onChange={(e) => setEmailMinRaw(e.target.value)}
+              />
+              <span className="range-sep">–</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Email max length"
+                placeholder="Max"
+                data-testid="email-max-length"
+                disabled={!emailLenEnabled}
+                value={emailMaxRaw}
+                onChange={(e) => setEmailMaxRaw(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="field-limit-row">
+            <label className="checkbox-label field-limit-toggle">
+              <input
+                type="checkbox"
+                data-testid="address-length-enable"
+                checked={addressLenEnabled}
+                onChange={(e) => setAddressLenEnabled(e.target.checked)}
+              />
+              <span>Address ({MIN_ADDRESS_CHARS}–{MAX_ADDRESS_CHARS})</span>
+            </label>
+            <div className={`field-limit-inputs ${addressLenEnabled ? '' : 'disabled-section'}`}>
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Address min length"
+                placeholder="Min"
+                data-testid="address-min-length"
+                disabled={!addressLenEnabled}
+                value={addressMinRaw}
+                onChange={(e) => setAddressMinRaw(e.target.value)}
+              />
+              <span className="range-sep">–</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Address max length"
+                placeholder="Max"
+                data-testid="address-max-length"
+                disabled={!addressLenEnabled}
+                value={addressMaxRaw}
+                onChange={(e) => setAddressMaxRaw(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="section-divider">
           <h3>Paragraph Length Control</h3>
         </div>
 
@@ -368,7 +513,12 @@ export const MockDataTab: React.FC = () => {
               </div>
               <div className="record-grid">
                 <button type="button" className="record-field" onClick={() => copyField('Full Name', rec.fullName)}>
-                  <span className="field-label">Full Name</span>
+                  <div className="field-label-row">
+                    <span className="field-label">Full Name</span>
+                    <span className="char-badge" data-testid="data-record-name-length">
+                      {countChars(rec.fullName, paragraphCountMode)}
+                    </span>
+                  </div>
                   <span className="field-value" data-testid="data-record-name">{rec.fullName}</span>
                 </button>
                 <button type="button" className="record-field" onClick={() => copyField('Phone', rec.phone)}>
@@ -380,7 +530,12 @@ export const MockDataTab: React.FC = () => {
                   <span className="field-value mono" data-testid="data-record-thai-id">{rec.thaiId}</span>
                 </button>
                 <button type="button" className="record-field" onClick={() => copyField('Email', rec.email)}>
-                  <span className="field-label">Email</span>
+                  <div className="field-label-row">
+                    <span className="field-label">Email</span>
+                    <span className="char-badge" data-testid="data-record-email-length">
+                      {rec.email.length}
+                    </span>
+                  </div>
                   <span className="field-value mono" data-testid="data-record-email">{rec.email}</span>
                 </button>
                 <button type="button" className="record-field" onClick={() => copyField('Birth Date', rec.birthDate)}>
@@ -388,7 +543,12 @@ export const MockDataTab: React.FC = () => {
                   <span className="field-value mono" data-testid="data-record-birthdate">{rec.birthDate}</span>
                 </button>
                 <button type="button" className="record-field record-span-2" onClick={() => copyField('Address', rec.address)}>
-                  <span className="field-label">Address</span>
+                  <div className="field-label-row">
+                    <span className="field-label">Address</span>
+                    <span className="char-badge" data-testid="data-record-address-length">
+                      {countChars(rec.address, paragraphCountMode)}
+                    </span>
+                  </div>
                   <span className="field-value" data-testid="data-record-address">{rec.address}</span>
                 </button>
                 <button type="button" className="record-field record-span-2" onClick={() => copyField('Paragraph', rec.paragraph)}>
